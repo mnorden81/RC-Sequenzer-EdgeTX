@@ -5,8 +5,10 @@ const L = lauxlib.luaL_newstate();
 lualib.luaL_openlibs(L);
 const root = path.resolve(__dirname, '..');
 process.chdir(root);
-const st = lauxlib.luaL_dofile(L, to_luastring('tests/test_core.lua'));
-if (st !== lua.LUA_OK) {
-  console.error(lua.lua_tojsstring(L, -1));
-  process.exit(1);
+for (const f of ['tests/test_core.lua', 'tests/test_tool.lua']) {
+  const st = lauxlib.luaL_dofile(L, to_luastring(f));
+  if (st !== lua.LUA_OK) {
+    console.error(lua.lua_tojsstring(L, -1));
+    process.exit(1);
+  }
 }

@@ -14,7 +14,7 @@
 --   "say" Datei, "tone" Hz ms, "haptic", "start"/"stop" Ablauf-Nr
 
 local M = {}
-M.VERSION = "0.1.0"
+M.VERSION = "0.2.0"
 
 local WM_REALM, WM_SET4, WM_SET4M, WM_PROP = 0xA1, 0x07, 0x09, 0x02
 local ORIGIN = 0xEA            -- Absender: Sender (wie Wilhelms Widget)
@@ -55,6 +55,15 @@ local function test(io, c)
   return false
 end
 M.test = test
+
+-- Alle Quellen einer Bedingung (fuer die Funkueberwachung)
+local function sources(c, r)
+  r = r or {}
+  if c == nil then return r end
+  for _, x in ipairs(c.all or c.any or {}) do sources(x, r) end
+  if c.src then r[#r + 1] = c.src end
+  return r
+end
 
 -- Schluessel der Ausgaenge
 local function key(a)
@@ -188,6 +197,18 @@ function M:back(S, now)
   self:enterBack(S, S.step, now)
 end
 
+-- Ablauf von Hand starten oder beenden (Werkzeug, Pruefstand)
+function M:toggle(i, now)
+  local S = self.seqs[i]
+  if not S then return end
+  if S.state == "run" or S.state == "stopped" then
+    self:finish(S, "off")
+  else
+    self:note(S.def.name .. ": von Hand gestartet")
+    self:start(S, now)
+  end
+end
+
 -- Ablauf beenden. mode: "hold" (Ausgaenge bleiben), "off" (eigene Ausgaenge aus), "stop" (anhalten)
 function M:finish(S, mode)
   if mode == "stop" then S.state = "stopped"; self:note(S.def.name .. ": angehalten"); return end
@@ -258,8 +279,20 @@ end
 function M:tick(now)
   local io = self.io
   -- Funkausfall: Zeit anhalten, nichts senden, danach alles neu senden
+  -- Die Ueberwachung wird erst scharf, wenn ihre Quellen einmal einen Wert
+  -- geliefert haben. Ohne Empfaenger/Telemetrie (Werkbank) gilt kein Funkausfall.
   local fs = self.cfg.failsafe
-  local lost = fs and test(io, fs) or false
+  if fs and not self.fsArmed then
+    local srcs, seen = sources(fs), true
+    for _, src in ipairs(srcs) do
+      if (io.getValue(src) or 0) == 0 then seen = false end
+    end
+    if seen and #srcs > 0 then
+      self.fsArmed = true
+      self:note("Funkueberwachung aktiv")
+    end
+  end
+  local lost = self.fsArmed and test(io, fs) or false
   if lost then
     if not self.halted then
       self.halted, self.haltAt = true, now
@@ -384,6 +417,7 @@ function M:status()
   for i, S in ipairs(self.seqs) do
     r[i] = {name = S.def.name, state = S.state, step = S.step, steps = #S.def.steps, dir = S.dir}
   end
+  r.halted, r.armed = self.halted, self.fsArmed or false
   return r
 end
 

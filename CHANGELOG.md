@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.2.0 (2026-12-14)
+
+- Neues Werkzeug `SCRIPTS/TOOLS/Sequenzer.lua` (Sender: SYS > Werkzeuge > Sequenzer): Liste der Abläufe mit Zustand und Fortschritt, Testlauf mit ENTER oder Antippen, Seite „Einrichtung“ prüft seqcore, Ablaufdatei, CRSF-Modul und Telemetrie
+- Fehler behoben: Ohne Empfänger (keine RQly-Telemetrie) galt sofort „Funk weg“ und kein Ablauf startete. Die Überwachung wird jetzt erst scharf, wenn Telemetrie einmal da war
+- seqcore: `toggle()` zum Starten/Stoppen von Hand, Status meldet `armed`
+- Prüfstand zeigt das Werkzeug auf dem nachgebauten Senderbildschirm (Mixer-Skript pausiert dabei wie am Sender)
+- Tests für Werkzeug, Überwachung und Handstart
+
 ## v0.1.0 (2026-12-14)
 
 - Ablauf-Engine `SCRIPTS/SEQ/seqcore.lua` und Mixer-Skript `SCRIPTS/MIXES/seq.lua`: Schritte nach Zeit oder Bedingung, Rampen, Sound-Impulse, Schleifen, Rückwärts, Pause, Abbruch, Halt bei Funkausfall mit Neusenden

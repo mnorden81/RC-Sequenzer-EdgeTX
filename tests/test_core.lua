@@ -123,5 +123,26 @@ local before = #io6.frames
 runTo(e6, 10, 210)
 check("Stand wird wiederholt", #io6.frames > before)
 
+-- 12) Ohne Empfaenger (RQly fehlt = 0): Ablaeufe starten trotzdem (Werkbank)
+local e7, io7 = rig(cfg)
+e7:tick(0); io7.vals.sa = 1024; runTo(e7, 5, 100)
+check("ohne Telemetrie: Ablegen laeuft", e7.seqs[1].state == "run" and not e7.halted)
+check("ohne Telemetrie: Ueberwachung nicht scharf", not e7:status().armed)
+check("ohne Telemetrie: sendet", #io7.frames > 0)
+io7.vals.RQly = 100; runTo(e7, 105, 110)
+check("Telemetrie kommt: Ueberwachung scharf", e7:status().armed)
+io7.vals.RQly = 0; runTo(e7, 115, 120)
+check("danach Funk weg: haelt an", e7.halted)
+
+-- 13) Von Hand starten/stoppen (Werkzeug)
+local e8, io8 = rig(cfg)
+e8:tick(0)
+e8:toggle(2, 5); runTo(e8, 10, 100)
+check("toggle startet Feuerloeschboot", e8.seqs[2].state == "run")
+e8:toggle(2, 105); runTo(e8, 110, 115)
+check("toggle stoppt und schaltet aus", e8.seqs[2].state == "idle" and e8.out["s:8:3"] == 0)
+e8:toggle(99, 120)
+check("toggle mit falscher Nummer schadet nicht", true)
+
 print(string.format("%d Pruefungen, %d Fehler", count, fails))
 if fails > 0 then error("Tests fehlgeschlagen") end
