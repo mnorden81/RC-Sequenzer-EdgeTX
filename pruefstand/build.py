@@ -20,7 +20,7 @@ def build():
     data = json.dumps(files, ensure_ascii=False).replace("</", "<\\/")
     out = tpl.replace("/*VERSION*/", version)
     out = out.replace("/*FILES*/", data)
-    out = out.replace("/*FENGARI*/", fengari.replace("</script", "<\\/script"))
+    out = out.replace("/*FENGARI*/", fengari.replace("</script", "<\\/script").replace("\ufffd", "\\ufffd"))
     return out
 
 
