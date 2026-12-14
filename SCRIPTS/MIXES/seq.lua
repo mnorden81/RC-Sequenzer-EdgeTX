@@ -8,7 +8,7 @@
 -- WM-Schaltbefehle ueber CRSF an die Module.
 
 local DIR = "/SCRIPTS/SEQ/"
-local core, eng, err
+local core, eng, err, shmBase
 
 local output = {"SQ1", "SQ2", "SQ3", "SQ4", "SQ5", "SQ6"}
 
@@ -35,6 +35,7 @@ local function init()
     cfg = load(DIR .. "default.lua")
   end
   if type(cfg) ~= "table" then err = "keine Ablaufdatei"; return end
+  shmBase = cfg.shm or 7
   eng = core.new(cfg, {
     getValue = getValue,
     ready = function() return crossfireTelemetryPush() == true end,
@@ -47,7 +48,10 @@ end
 
 local function run()
   if not eng then return 0, 0, 0, 0, 0, 0 end
-  return eng:tick(getTime())
+  local now = getTime()
+  -- Widget "Sequenzer" (nur Farbsender): Zustand melden, Start/Stopp annehmen
+  if setShmVar and shmBase > 0 then eng:shm(getShmVar, setShmVar, shmBase, now) end
+  return eng:tick(now)
 end
 
 return {output = output, init = init, run = run}

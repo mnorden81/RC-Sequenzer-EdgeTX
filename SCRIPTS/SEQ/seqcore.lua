@@ -411,6 +411,44 @@ function M:channels()
   return c(1), c(2), c(3), c(4), c(5), c(6)
 end
 
+-- Austausch mit dem Widget ueber ShmVar (nur Farbsender, 16 Ganzzahlen)
+-- base:     (Anzahl << 24) | (Funk weg << 23) | (Ueberwachung scharf << 22) | Lebenszeichen
+-- base + 1: Befehl vom Widget: (Ablauf-Nr << 8) | laufende Nummer
+-- base + 2 ...: je 15 Bit pro Ablauf, zwei Ablaeufe pro Variable
+--               Zustand (3 Bit) | Schritt (5 Bit) << 3 | Fortschritt 0-100 << 8
+M.SHM_STATE = {"bereit", "laeuft", "zurueck", "angehalten", "wartet", "fertig"}
+function M:packState(i, now)
+  local S = self.seqs[i]
+  if not S then return 0 end
+  local code
+  if S.state == "run" then
+    local st = S.def.steps[S.step]
+    if st and st.wait and S.dir > 0 then code = 4 elseif S.dir > 0 then code = 1 else code = 2 end
+  elseif S.state == "stopped" then code = 3
+  elseif S.step > 0 then code = 5
+  else code = 0 end
+  local prog = 0
+  if S.state == "run" and S.len and S.len > 0 then prog = round(clamp((now - S.t0) / S.len, 0, 1) * 100) end
+  return code | (math.min(S.step, 31) << 3) | (prog << 8)
+end
+
+function M:shm(get, set, base, now)
+  base = base or 7
+  self.hb = ((self.hb or 0) + 1) & 0xFFFF
+  local n = math.min(#self.seqs, 16)
+  set(base, (n << 24) | ((self.halted and 1 or 0) << 23) | ((self.fsArmed and 1 or 0) << 22) | self.hb)
+  local cmd = get(base + 1) or 0
+  if self.lastCmd == nil then
+    self.lastCmd = cmd
+  elseif cmd ~= self.lastCmd then
+    self.lastCmd = cmd
+    self:toggle(cmd >> 8, now)
+  end
+  for i = 1, n, 2 do
+    set(base + 2 + (i - 1) // 2, self:packState(i, now) | (self:packState(i + 1, now) << 16))
+  end
+end
+
 -- Kurzstatus fuer Anzeige/Prüfstand
 function M:status()
   local r = {}

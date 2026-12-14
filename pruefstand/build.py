@@ -8,7 +8,7 @@ import json, pathlib, re, sys
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 HERE = ROOT / "pruefstand"
-LUA = ["SCRIPTS/MIXES/seq.lua", "SCRIPTS/SEQ/seqcore.lua", "SCRIPTS/SEQ/default.lua", "SCRIPTS/TOOLS/Sequenzer.lua"]
+LUA = ["SCRIPTS/MIXES/seq.lua", "SCRIPTS/SEQ/seqcore.lua", "SCRIPTS/SEQ/default.lua", "SCRIPTS/TOOLS/Sequenzer.lua", "WIDGETS/Sequenzer/main.lua"]
 
 
 def build():

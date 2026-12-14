@@ -56,7 +56,7 @@ svg{display:block}
 <body>
 <header><div class="wrap">
 <h1>Prüfstand RC-Sequenzer v/*VERSION*/</h1>
-<p>Hier läuft der echte Lua-Code aus dem Repo (seq.lua, seqcore.lua und das Werkzeug Sequenzer.lua) im Browser, mit einem nachgebauten Sender, einem Multiswitch auf Adresse 8 und einem Soundmodul mit Sound-Adresse 9. Schalte SA, SB oder SC nach unten, um die Beispiel-Abläufe zu starten.</p>
+<p>Hier läuft der echte Lua-Code aus dem Repo (seq.lua, seqcore.lua, das Werkzeug Sequenzer.lua und das Widget Sequenzer) im Browser, mit einem nachgebauten Sender, einem Multiswitch auf Adresse 8 und einem Soundmodul mit Sound-Adresse 9. Schalte SA, SB oder SC nach unten, um die Beispiel-Abläufe zu starten.</p>
 </div></header>
 <main class="wrap">
 <div class="row">
@@ -68,10 +68,11 @@ svg{display:block}
 <div class="grid">
 <section class="card">
 <h2>Sender</h2>
-<div class="radio"><div class="scr" id="scr"></div><canvas id="tcv" width="480" height="272" hidden aria-label="Werkzeug Sequenzer auf dem Senderbildschirm" style="width:100%;display:block;border-radius:4px;cursor:pointer"></canvas></div>
-<div class="row"><button id="tool">Werkzeug „Sequenzer“ öffnen</button></div>
+<div class="radio"><div class="scr" id="scr" hidden></div><canvas id="tcv" width="480" height="272" aria-label="Senderbildschirm mit Widget Sequenzer" style="width:100%;display:block;border-radius:4px;cursor:pointer"></canvas></div>
+<div class="row"><button id="full">Widget im Vollbild</button><button id="tool">Werkzeug „Sequenzer“ öffnen</button></div>
+<p class="note" id="widnote">Hauptbildschirm mit dem Widget „Sequenzer“. Es zeigt, was das Mixer-Skript seq gerade abspielt. Antippen öffnet das Vollbild, dort startet und stoppt ENTER oder Antippen einen Ablauf.</p>
 <div class="row" id="keys" hidden><button data-k="PREV">▲</button><button data-k="NEXT">▼</button><button data-k="ENTER">ENTER</button><button data-k="PAGE">PAGE</button><button data-k="EXIT">EXIT</button></div>
-<p class="note" id="toolnote" hidden>Wie am echten Sender: Solange ein Werkzeug offen ist, pausiert EdgeTX das Mixer-Skript „seq“. ENTER startet oder stoppt den gewählten Ablauf als Testlauf, PAGE zeigt die Einrichtung. Antippen geht auch.</p>
+<p class="note" id="toolnote" hidden>Werkzeug: Wie am echten Sender: Solange ein Werkzeug offen ist, pausiert EdgeTX das Mixer-Skript „seq“. ENTER startet oder stoppt den gewählten Ablauf als Testlauf, PAGE zeigt die Einrichtung. Antippen geht auch.</p>
 <h3 style="margin-top:12px">Schalter</h3>
 <div id="sws"></div>
 <div class="sl"><span>Gas (CH1)</span><input type="range" id="ch1" min="-100" max="100" value="-100"><span id="ch1v"></span></div>
@@ -133,6 +134,9 @@ end
 function playFile(f) host_say(f) end
 function playTone(h, ms) host_say("Ton " .. h .. " Hz") end
 function playHaptic() host_say("Vibration") end
+SIM_SHM = {}
+function setShmVar(i, v) SIM_SHM[i] = v end
+function getShmVar(i) return SIM_SHM[i] or 0 end
 model = {getInfo = function() return {name = host_model()} end}
 LCD_W, LCD_H = 480, 272
 BOLD, SMLSIZE, RIGHT = 1, 2, 4
@@ -187,6 +191,17 @@ end
 SIM_MIX = loadScript("/SCRIPTS/MIXES/seq.lua")()
 SIM_MIX.init()
 function sim_tick() return SIM_MIX.run() end
+SIM_WID = loadScript("/WIDGETS/Sequenzer/main.lua")()
+SIM_ZONE = {x = 0, y = 36, w = 480, h = 236}
+SIM_W = SIM_WID.create(SIM_ZONE, {})
+function sim_widget(full, ev, x, y)
+  if full == 1 then SIM_ZONE.x, SIM_ZONE.y, SIM_ZONE.w, SIM_ZONE.h = 0, 0, 480, 272
+  else SIM_ZONE.x, SIM_ZONE.y, SIM_ZONE.w, SIM_ZONE.h = 0, 36, 480, 236 end
+  local e, touch = nil, nil
+  if full == 1 then e = ev end
+  if e == EVT_TOUCH_TAP then touch = {x = x, y = y} end
+  SIM_WID.refresh(SIM_W, e, touch)
+end
 function sim_tool_open()
   SIM_LOADING_TOOL = true
   SIM_TOOL = loadScript("/SCRIPTS/TOOLS/Sequenzer.lua")()
@@ -227,11 +242,14 @@ function lcdOp(op,x,y,w,h,f,s){
  const px=(f&2)?13:16;cx.font=((f&1)?'bold ':'')+px+'px system-ui,"Segoe UI",sans-serif';
  cx.fillStyle=rgb(f);cx.textBaseline='top';cx.textAlign=(f&4)?'right':'left';cx.fillText(s,x,y+2);
 }
+function homeBar(){cx.fillStyle='#0b2236';cx.fillRect(0,0,480,36);cx.fillStyle='#e6eef6';cx.font='bold 15px system-ui,sans-serif';cx.textBaseline='top';cx.textAlign='left';cx.fillText('⛴ '+MODEL,10,10);cx.textAlign='right';cx.font='14px system-ui,sans-serif';cx.fillText((sim.t/100).toFixed(0)+' s   RQly '+sim.rq,470,11);}
 const EV={PREV:101,NEXT:102,ENTER:103,EXIT:104,PAGE:105};
-const tool={open:false,q:[]};
+const tool={open:false,full:false,q:[]};
+function setFull(f){tool.full=f;tool.q=[];$('keys').hidden=!(f||tool.open);$('full').textContent=f?'Vollbild verlassen':'Widget im Vollbild';}
+$('full').onclick=()=>{if(tool.open)setTool(false);setFull(!tool.full);};
 function setTool(open){
- tool.open=open;tool.q=[];
- $('scr').hidden=open;cv.hidden=!open;$('keys').hidden=!open;$('toolnote').hidden=!open;
+ tool.open=open;tool.q=[];if(open)tool.full=false;
+ $('keys').hidden=!(open||tool.full);$('toolnote').hidden=!open;$('widnote').hidden=open;$('full').textContent='Widget im Vollbild';
  $('tool').textContent=open?'Werkzeug schließen':'Werkzeug „Sequenzer“ öffnen';
  if(!L)return;
  lua.lua_pushboolean(L,open?1:0);lua.lua_setglobal(L,to_luastring('SIM_TOOL_OPEN'));
@@ -242,7 +260,7 @@ function setTool(open){
 }
 $('tool').onclick=()=>setTool(!tool.open);
 for(const b of $('keys').querySelectorAll('button'))b.onclick=()=>tool.q.push([EV[b.dataset.k],0,0]);
-cv.onclick=e=>{const r=cv.getBoundingClientRect();tool.q.push([107,Math.round((e.clientX-r.left)*480/r.width),Math.round((e.clientY-r.top)*272/r.height)]);};
+cv.onclick=e=>{if(!tool.open&&!tool.full){setFull(true);return;}const r=cv.getBoundingClientRect();tool.q.push([107,Math.round((e.clientX-r.left)*480/r.width),Math.round((e.clientY-r.top)*272/r.height)]);};
 function value(s){
  if(s in sim.sw)return sim.sw[s];
  if(s==='ch1')return Math.round(sim.ch1*10.24);
@@ -281,6 +299,11 @@ function tick(){
  if(lua.lua_pcall(L,0,6,0)!==lua.LUA_OK){$('cfgerr').textContent='Lua-Fehler: '+luaErr();sim.running=false;return;}
  for(let i=0;i<6;i++)sim.ch[i]=lua.lua_tonumber(L,-6+i);
  lua.lua_pop(L,6);
+ let ev=[0,0,0];
+ if(tool.full){ev=tool.q.shift()||[0,0,0];if(ev[0]===EV.EXIT){setFull(false);ev=[0,0,0];}}
+ if(!tool.full)homeBar();
+ lua.lua_getglobal(L,to_luastring('sim_widget'));lua.lua_pushinteger(L,tool.full?1:0);ev.forEach(v=>lua.lua_pushinteger(L,v));
+ if(lua.lua_pcall(L,4,0,0)!==lua.LUA_OK){$('cfgerr').textContent='Lua-Fehler im Widget: '+luaErr();sim.running=false;return;}
  }
  lua.lua_getglobal(L,to_luastring('sim_status'));lua.lua_pcall(L,0,1,0);
  const st=JSON.parse(lua.lua_tojsstring(L,-1));lua.lua_pop(L,1);
@@ -317,7 +340,7 @@ $('rx').oninput=e=>{sim.rx=+e.target.value/10;sliders();};
 $('lost').onclick=()=>{sim.rq=sim.rq===0?100:0;$('rq').value=sim.rq;sliders();};
 $('run').onclick=()=>{sim.running=!sim.running;$('run').textContent=sim.running?'Läuft':'Angehalten';$('run').classList.toggle('on',sim.running);};
 $('spd').onclick=()=>{sim.speed=sim.speed===1?4:1;$('spd').textContent='Tempo '+sim.speed+'×';};
-$('rst').onclick=()=>{sim.t=0;sim.log=[];sim.say=[];setTool(false);boot();render();};
+$('rst').onclick=()=>{sim.t=0;sim.log=[];sim.say=[];setTool(false);setFull(false);boot();render();};
 $('apply').onclick=()=>{setTool(false);try{localStorage.setItem('seq-cfg',$('cfg').value)}catch(e){}sim.t=0;sim.log=[];sim.say=[];boot();render();};
 $('reset').onclick=()=>{$('cfg').value=DEFAULT_CFG;try{localStorage.removeItem('seq-cfg')}catch(e){}boot();render();};
 $('copy').onclick=async()=>{try{await navigator.clipboard.writeText($('cfg').value);$('copy').textContent='Kopiert';}catch(e){$('copy').textContent='Kopieren ging nicht';}setTimeout(()=>$('copy').textContent='Kopieren',1500);};
