@@ -1,0 +1,270 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Prüfstand RC-Sequenzer</title>
+<meta name="claude:search" content="Prüfstand im Browser für den RC-Sequenzer, ein Lua-Skript für EdgeTX-Sender. Der echte Lua-Code läuft im Browser: man schaltet SA bis SD, bewegt Gas und Funkqualität und sieht Sender-Anzeige, Multiswitch-Ausgänge, Soundmodul, Kanäle und die gesendeten CRSF-Befehle. Die Ablaufdatei lässt sich direkt bearbeiten.">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#081521);--ink:light-dark(#0d1b2a,#e6eef6);--mut:light-dark(#4a5b6c,#9fb2c4);--sea:#0a5ea8;--sea2:light-dark(#e6f1fb,#0f2840);--red:#e63946;--line:light-dark(#d5e2ee,#1f3a55);--card:light-dark(#f5f9fd,#0d2034)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,"Segoe UI",sans-serif;overflow-x:clip}
+h1,h2,h3{line-height:1.1;margin:0 0 .4em}h1{font-size:clamp(26px,4vw,38px)}h2{font-size:22px}h3{font-size:17px}
+header{background:var(--sea);color:#fff;padding:18px 0}
+header p{margin:.3em 0 0;color:#dcebf9;max-width:80ch}
+.wrap{max-width:1300px;margin:0 auto;padding:0 16px}
+main{padding:16px 0 30px}
+.grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(0,1fr);gap:14px}
+@media(max-width:1100px){.grid{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}
+@media(max-width:700px){.grid{grid-template-columns:minmax(0,1fr)}}
+.card{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:12px}
+button,select{font:inherit;font-size:16px;min-height:40px;padding:0 12px;border-radius:6px;border:1px solid var(--line);background:var(--bg);color:var(--ink);cursor:pointer}
+button.on{background:var(--sea);color:#fff;border-color:var(--sea)}
+button.pri{background:var(--red);border-color:var(--red);color:#fff;font-weight:600}
+button:focus-visible,input:focus-visible,textarea:focus-visible{outline:3px solid var(--red);outline-offset:2px}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:6px 0}
+.sw{display:grid;grid-template-columns:44px repeat(3,minmax(0,1fr));gap:4px;align-items:center;margin:4px 0}
+.sw b{font-family:ui-monospace,Consolas,monospace}
+.sl{display:grid;grid-template-columns:90px minmax(0,1fr) 64px;gap:8px;align-items:center;margin:6px 0;font-size:15px}
+input[type=range]{width:100%}
+.radio{background:#111;border-radius:12px;padding:12px;border:5px solid #333}
+.scr{background:#1a2733;color:#e8e8e8;font:14px/1.35 ui-monospace,Consolas,monospace;aspect-ratio:480/272;padding:8px;border-radius:4px;overflow:hidden;display:flex;flex-direction:column;gap:4px}
+.scr .hd{display:flex;justify-content:space-between;color:#8fd0ff}
+.scr .sq{display:grid;grid-template-columns:minmax(0,1fr) 86px;gap:6px}
+.scr .pb{display:block;height:6px;background:#2c3e50;margin-top:2px}.scr .pb i{display:block;height:100%;background:#4fc3f7}
+.st-run{color:#7CFC9A}.st-stopped{color:#ffd54a}.st-idle{color:#9aa}
+.lamps{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.lamp{display:flex;flex-direction:column;align-items:center;font-size:13px;text-align:center}
+.lamp b{width:26px;height:26px;border-radius:50%;background:#55606b;display:block;margin-bottom:3px}
+.snd b{border-radius:4px}
+.bars .bar{display:grid;grid-template-columns:50px minmax(0,1fr) 52px;gap:6px;align-items:center;font-size:14px;margin:3px 0}
+.bars .b{height:12px;background:light-dark(#e2e8ef,#14283c);position:relative;border-radius:3px}
+.bars .b i{position:absolute;top:0;bottom:0;background:var(--sea)}
+.bars .b:after{content:"";position:absolute;left:50%;top:-2px;bottom:-2px;width:1px;background:var(--mut)}
+.mon{background:#0b1620;color:#9fe6a0;font:12.5px/1.45 ui-monospace,Consolas,monospace;border-radius:6px;padding:8px;height:260px;overflow:auto;white-space:pre-wrap}
+.mon .c{color:#7fa7c9}
+.log{font-size:14px;color:var(--mut);height:150px;overflow:auto}
+textarea{width:100%;min-height:420px;font:13.5px/1.45 ui-monospace,Consolas,monospace;background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:6px;padding:8px}
+.err{color:var(--red);font-weight:600;white-space:pre-wrap}
+.note{font-size:14px;color:var(--mut)}
+svg{display:block}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<header><div class="wrap">
+<h1>Prüfstand RC-Sequenzer v/*VERSION*/</h1>
+<p>Hier läuft der echte Lua-Code aus dem Repo (seq.lua und seqcore.lua) im Browser, mit einem nachgebauten Sender, einem Multiswitch auf Adresse 8 und einem Soundmodul mit Sound-Adresse 9. Schalte SA, SB oder SC nach unten, um die Beispiel-Abläufe zu starten.</p>
+</div></header>
+<main class="wrap">
+<div class="row">
+<button id="run" class="on">Läuft</button>
+<button id="spd">Tempo 1×</button>
+<button id="rst">Neu starten</button>
+<span class="note" id="clock"></span>
+</div>
+<div class="grid">
+<section class="card">
+<h2>Sender</h2>
+<div class="radio"><div class="scr" id="scr"></div></div>
+<h3 style="margin-top:12px">Schalter</h3>
+<div id="sws"></div>
+<div class="sl"><span>Gas (CH1)</span><input type="range" id="ch1" min="-100" max="100" value="-100"><span id="ch1v"></span></div>
+<h3>Telemetrie (ELRS)</h3>
+<div class="sl"><span>RQly</span><input type="range" id="rq" min="0" max="100" value="100"><span id="rqv"></span></div>
+<div class="sl"><span>RxBt</span><input type="range" id="rx" min="50" max="84" value="74"><span id="rxv"></span></div>
+<div class="row"><button id="lost">Funk weg</button></div>
+</section>
+<section class="card">
+<h2>Module</h2>
+<h3>Multiswitch, Adresse 8</h3>
+<div class="lamps" id="ms"></div>
+<h3 style="margin-top:12px">Soundmodul, Sound-Adresse 9</h3>
+<div class="lamps" id="snd"></div>
+<h3 style="margin-top:12px">Kanäle aus dem Skript (SQ1–SQ6)</h3>
+<div class="bars" id="chs"></div>
+<div class="row" style="margin-top:8px"><svg id="servo" width="120" height="70" viewBox="0 0 120 70" aria-label="Wasserwerfer an SQ1"></svg><span class="note">Wasserwerfer an SQ1</span></div>
+<h3 style="margin-top:12px">Ansagen am Sender</h3>
+<div class="log" id="say" style="height:70px"></div>
+</section>
+<section class="card">
+<h2>CRSF-Monitor</h2>
+<p class="note">Befehle, die das Skript mit crossfireTelemetryPush(0x32, …) schickt, und was das Modul daraus macht.</p>
+<div class="mon" id="mon"></div>
+<h3 style="margin-top:12px">Ablauf-Protokoll</h3>
+<div class="log" id="log"></div>
+</section>
+</div>
+<section class="card" style="margin-top:14px">
+<h2>Ablaufdatei bearbeiten</h2>
+<p class="note">Das ist die Datei, die auf dem Sender unter <code>/SCRIPTS/SEQ/&lt;Modellname&gt;.lua</code> liegt. Ändern, dann „Übernehmen“. Aktionen: <code>{"sw", Adr, Ausgang, 0/1}</code>, <code>{"snd", Adr, Sound, Sekunden}</code>, <code>{"prop", Adr, Ausgang, Prozent, "r"}</code>, <code>{"ch", SQ-Nr, -100..100, "r"}</code>, <code>{"say", Datei}</code>, <code>{"haptic"}</code>, <code>{"start"/"stop", Ablauf-Nr}</code>. "r" = Rampe über die Schrittdauer.</p>
+<div class="row"><button class="pri" id="apply">Übernehmen</button><button id="reset">Beispiel wiederherstellen</button><button id="copy">Kopieren</button><span id="cfgerr" class="err"></span></div>
+<textarea id="cfg" spellcheck="false" aria-label="Ablaufdatei"></textarea>
+</section>
+<p class="note">Erzeugt von pruefstand/build.py aus den Lua-Dateien des Repos. Lua läuft mit Fengari (Lua 5.3 wie EdgeTX, MIT-Lizenz). Autor: PiperPilot</p>
+</main>
+<script>/*FENGARI*/</script>
+<script>
+{
+const FILES=/*FILES*/;
+const DEFAULT_CFG=FILES['/SCRIPTS/SEQ/default.lua'];
+const MODEL='Testschiff';
+const CFG_PATH='/SCRIPTS/SEQ/'+MODEL+'.lua';
+const {lua,lauxlib,lualib,to_luastring,to_jsstring}=fengari;
+const $=id=>document.getElementById(id);
+const sim={t:0,speed:1,running:true,sw:{sa:-1024,sb:-1024,sc:-1024,sd:-1024},ch1:-100,rq:100,rx:7.4,
+ ms:Array(8).fill(0),prop:Array(8).fill(null),snd:Array(8).fill(0),sndUntil:Array(8).fill(0),ch:[0,0,0,0,0,0],mon:[],log:[],say:[],status:[]};
+let saved=null;try{saved=localStorage.getItem('seq-cfg')}catch(e){}
+$('cfg').value=saved||DEFAULT_CFG;
+const HARNESS=`
+function getTime() return host_time() end
+function getValue(s) return host_value(s) end
+function crossfireTelemetryPush(cmd, p)
+  if cmd == nil then return true end
+  local t = {}
+  for i, b in ipairs(p) do t[i] = string.format("%02X", math.floor(b) & 0xFF) end
+  return host_push(cmd, table.concat(t, " "))
+end
+function playFile(f) host_say(f) end
+function playTone(h, ms) host_say("Ton " .. h .. " Hz") end
+function playHaptic() host_say("Vibration") end
+model = {getInfo = function() return {name = host_model()} end}
+function loadScript(path)
+  local src = host_file(path)
+  if not src then return nil end
+  local chunk, e = load(src, "@" .. path)
+  if not chunk then error(e) end
+  if path:match("seqcore%.lua$") then
+    return function()
+      local m = chunk()
+      local new = m.new
+      m.new = function(c, io)
+        SIM_ENG = new(c, io)
+        SIM_ENG.note = function(self, msg) SIM_NEW[#SIM_NEW + 1] = msg; return m.note(self, msg) end
+        return SIM_ENG
+      end
+      return m
+    end
+  end
+  return chunk
+end
+SIM_NEW = {}
+local function esc(s) return (tostring(s):gsub('[%c"\\\\]', function(c) return string.format("\\\\u%04x", c:byte()) end)) end
+function sim_status()
+  local e = SIM_ENG
+  if not e then return '{"seqs":[],"log":[]}' end
+  local parts = {}
+  for i, S in ipairs(e.seqs) do
+    local st = S.def.steps[S.step]
+    local prog = 0
+    if S.state == "run" and S.len then prog = math.min(1, (getTime() - S.t0) / S.len) end
+    parts[#parts + 1] = string.format('{"name":"%s","state":"%s","step":%d,"steps":%d,"dir":%d,"stepName":"%s","prog":%.3f,"wait":%s}',
+      esc(S.def.name or ("Ablauf " .. i)), S.state, S.step, #S.def.steps, S.dir, esc(st and st.name or ""), prog,
+      (st and st.wait and S.state == "run" and S.dir > 0) and "true" or "false")
+  end
+  local logs = {}
+  for i = 1, #SIM_NEW do logs[#logs + 1] = '"' .. esc(SIM_NEW[i]) .. '"' end
+  SIM_NEW = {}
+  return '{"halted":' .. tostring(e.halted) .. ',"seqs":[' .. table.concat(parts, ",") .. '],"log":[' .. table.concat(logs, ",") .. ']}'
+end
+SIM_MIX = loadScript("/SCRIPTS/MIXES/seq.lua")()
+SIM_MIX.init()
+function sim_tick() return SIM_MIX.run() end
+`;
+let L=null;
+function reg(name,fn){lua.lua_pushjsfunction(L,fn);lua.lua_setglobal(L,to_luastring(name));}
+function luaErr(){const m=lua.lua_tojsstring(L,-1);lua.lua_pop(L,1);return m;}
+function boot(){
+ $('cfgerr').textContent='';
+ L=lauxlib.luaL_newstate();lualib.luaL_openlibs(L);
+ reg('host_time',l=>{lua.lua_pushinteger(l,Math.floor(sim.t));return 1;});
+ reg('host_value',l=>{const s=lua.lua_tojsstring(l,1);lua.lua_pushnumber(l,value(s));return 1;});
+ reg('host_push',l=>{const hex=lua.lua_tojsstring(l,2);frame(hex);lua.lua_pushboolean(l,1);return 1;});
+ reg('host_say',l=>{sim.say.push(stamp()+' '+lua.lua_tojsstring(l,1));return 0;});
+ reg('host_model',l=>{lua.lua_pushstring(l,to_luastring(MODEL));return 1;});
+ reg('host_file',l=>{const p=lua.lua_tojsstring(l,1);const src=p===CFG_PATH?$('cfg').value:FILES[p];
+  if(src==null)lua.lua_pushnil(l);else lua.lua_pushstring(l,to_luastring(src));return 1;});
+ sim.ms.fill(0);sim.prop.fill(null);sim.snd.fill(0);sim.ch=[0,0,0,0,0,0];sim.mon=[];
+ if(lauxlib.luaL_loadbuffer(L,to_luastring(HARNESS),null,to_luastring('=pruefstand'))!==lua.LUA_OK||lua.lua_pcall(L,0,0,0)!==lua.LUA_OK){
+  $('cfgerr').textContent='Lua-Fehler: '+luaErr();L=null;return;}
+ lua.lua_getglobal(L,to_luastring('SIM_ENG'));const ok=!lua.lua_isnil(L,-1);lua.lua_pop(L,1);
+ if(!ok)$('cfgerr').textContent='Ablaufdatei konnte nicht geladen werden (Syntaxfehler?). seq.lua läuft dann ohne Abläufe.';
+}
+function value(s){
+ if(s in sim.sw)return sim.sw[s];
+ if(s==='ch1')return Math.round(sim.ch1*10.24);
+ if(s==='RQly')return sim.rq;
+ if(s==='RxBt')return sim.rx;
+ const m=/^ch([2-6])$/.exec(s);if(m)return 0;
+ return 0;
+}
+const stamp=()=>(sim.t/100).toFixed(1)+' s';
+function frame(hex){
+ const b=hex.split(' ').map(x=>parseInt(x,16));
+ let d='';
+ if(b[2]===0xA1&&b[3]===0x07){d=apply(b[4],b[5]<<8|b[6]);}
+ else if(b[2]===0xA1&&b[3]===0x09){const n=b[4];const ds=[];for(let i=0;i<n;i++)ds.push(apply(b[5+3*i],b[6+3*i]<<8|b[7+3*i]));d=ds.join(' · ');}
+ else if(b[2]===0xA1&&b[3]===0x02){d='Prop Adr '+b[4]+' Ausgang '+(b[5]+1)+' = '+b[6]+' %';if(b[4]===8)sim.prop[b[5]]=b[6];}
+ sim.mon.push(`<span class="c">${stamp()}</span> 32 ${hex}\n   <span class="c">${d}</span>`);
+ if(sim.mon.length>80)sim.mon.shift();
+}
+function apply(addr,v){
+ const bits=[];for(let i=0;i<8;i++)bits.push(v>>(2*i)&3?1:0);
+ if(addr===8)sim.ms=bits;
+ if(addr===9){bits.forEach((x,i)=>{if(x&&!sim.snd[i])sim.sndUntil[i]=sim.t+150;});sim.snd=bits;}
+ return 'Schalter Adr '+addr+' = '+bits.map(String).reverse().join('')+' (Ausgang 8…1)';
+}
+function tick(){
+ if(!sim.running||!L)return;
+ sim.t+=5*sim.speed;
+ lua.lua_getglobal(L,to_luastring('sim_tick'));
+ if(lua.lua_pcall(L,0,6,0)!==lua.LUA_OK){$('cfgerr').textContent='Lua-Fehler: '+luaErr();sim.running=false;return;}
+ for(let i=0;i<6;i++)sim.ch[i]=lua.lua_tonumber(L,-6+i);
+ lua.lua_pop(L,6);
+ lua.lua_getglobal(L,to_luastring('sim_status'));lua.lua_pcall(L,0,1,0);
+ const st=JSON.parse(lua.lua_tojsstring(L,-1));lua.lua_pop(L,1);
+ sim.status=st;
+ st.log.forEach(x=>sim.log.push(stamp()+' '+x));if(sim.log.length>200)sim.log.splice(0,sim.log.length-200);
+ render();
+}
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+function render(){
+ const st=sim.status;
+ $('clock').textContent='Simulierte Zeit '+(sim.t/100).toFixed(1)+' s';
+ $('scr').innerHTML=`<div class="hd"><span>SEQ ${esc(MODEL)}</span><span>${st.halted?'FUNK WEG':'RQly '+sim.rq}</span></div>`+
+  (st.seqs||[]).map((s,i)=>`<div class="sq"><span>${i+1} ${esc(s.name)}<br><span class="st-${s.state}">${s.state==='run'?(s.wait?'wartet':s.dir>0?'läuft ▶':'zurück ◀'):s.state==='stopped'?'angehalten':s.step?'fertig':'bereit'}</span> ${s.step?esc(s.step+'/'+s.steps+' '+s.stepName):''}</span><span><span class="pb"><i style="width:${Math.round(s.prog*100)}%"></i></span></span></div>`).join('');
+ $('ms').innerHTML=sim.ms.map((on,i)=>{const p=sim.prop[i];const lvl=p!=null?p/100:on;return `<span class="lamp"><b style="background:${lvl>0?`rgba(255,213,74,${.25+.75*lvl})`:''};box-shadow:${lvl>0?'0 0 10px #ffd54a':'none'}"></b>A${i+1}${p!=null?' '+p+'%':''}</span>`}).join('');
+ $('snd').innerHTML=sim.snd.map((on,i)=>`<span class="lamp snd"><b style="background:${on?'var(--red)':''}"></b>Sound ${i+1}${on?' spielt':''}</span>`).join('');
+ $('chs').innerHTML=sim.ch.map((v,i)=>{const p=v/1024*100;return `<div class="bar"><span>SQ${i+1}</span><span class="b"><i style="${p>=0?'left:50%;width:'+p/2+'%':'right:50%;width:'+(-p)/2+'%'}"></i></span><span>${Math.round(p)} %</span></div>`}).join('');
+ const a=(sim.ch[0]/1024)*80*Math.PI/180;
+ $('servo').innerHTML=`<rect x="50" y="50" width="20" height="14" fill="#55606b"/><line x1="60" y1="55" x2="${60+45*Math.sin(a)}" y2="${55-45*Math.cos(a)}" stroke="#e63946" stroke-width="6" stroke-linecap="round"/>`;
+ const mon=$('mon');mon.innerHTML=sim.mon.join('\n');mon.scrollTop=1e9;
+ const lg=$('log');lg.textContent=sim.log.slice(-60).join('\n');lg.style.whiteSpace='pre-wrap';lg.scrollTop=1e9;
+ $('say').textContent=sim.say.slice(-4).join('\n');$('say').style.whiteSpace='pre-wrap';
+}
+function swUI(){
+ $('sws').innerHTML=['sa','sb','sc','sd'].map(s=>`<div class="sw"><b>${s.toUpperCase()}</b>${[[-1024,'↑ oben'],[0,'– Mitte'],[1024,'↓ unten']].map(([v,l])=>`<button data-s="${s}" data-v="${v}" class="${sim.sw[s]===v?'on':''}">${l}</button>`).join('')}</div>`).join('');
+ for(const b of $('sws').querySelectorAll('button'))b.onclick=()=>{sim.sw[b.dataset.s]=+b.dataset.v;swUI();};
+}
+function sliders(){
+ $('ch1v').textContent=sim.ch1+' %';$('rqv').textContent=sim.rq;$('rxv').textContent=sim.rx.toFixed(1)+' V';
+ $('lost').textContent=sim.rq===0?'Funk wieder da':'Funk weg';
+}
+$('ch1').oninput=e=>{sim.ch1=+e.target.value;sliders();};
+$('rq').oninput=e=>{sim.rq=+e.target.value;sliders();};
+$('rx').oninput=e=>{sim.rx=+e.target.value/10;sliders();};
+$('lost').onclick=()=>{sim.rq=sim.rq===0?100:0;$('rq').value=sim.rq;sliders();};
+$('run').onclick=()=>{sim.running=!sim.running;$('run').textContent=sim.running?'Läuft':'Angehalten';$('run').classList.toggle('on',sim.running);};
+$('spd').onclick=()=>{sim.speed=sim.speed===1?4:1;$('spd').textContent='Tempo '+sim.speed+'×';};
+$('rst').onclick=()=>{sim.t=0;sim.log=[];sim.say=[];boot();render();};
+$('apply').onclick=()=>{try{localStorage.setItem('seq-cfg',$('cfg').value)}catch(e){}sim.t=0;sim.log=[];sim.say=[];boot();render();};
+$('reset').onclick=()=>{$('cfg').value=DEFAULT_CFG;try{localStorage.removeItem('seq-cfg')}catch(e){}boot();render();};
+$('copy').onclick=async()=>{try{await navigator.clipboard.writeText($('cfg').value);$('copy').textContent='Kopiert';}catch(e){$('copy').textContent='Kopieren ging nicht';}setTimeout(()=>$('copy').textContent='Kopieren',1500);};
+swUI();sliders();boot();render();
+setInterval(tick,50);
+window.SIM=sim;
+}
+</script>
+</body>
+</html>

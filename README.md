@@ -4,7 +4,43 @@ Sequenzer als Lua-Skript für EdgeTX, gedacht für RC-Schiffsmodelle und Funktio
 
 Ein Schalter startet einen Ablauf aus Schritten. Jeder Schritt schaltet Ausgänge an Multiswitch- und Soundmodulen, dimmt, bewegt Servos, löst Sounds aus und wartet danach eine Zeit oder auf eine Bedingung (Schalter, Gas, Telemetrie). Die Befehle gehen als WM-Schaltbefehle (Protokoll von Wilhelm Meier) über CRSF und ELRS direkt an die Module.
 
-**Stand:** Konzept, noch kein Skript. Konzept und Vorschau: [docs/konzept.html](docs/konzept.html)
+**Stand:** v0.1.0, Ablauf-Skript und Prüfstand, noch nicht am Sender getestet. Konzept: [docs/konzept.html](docs/konzept.html)
+
+## Prüfstand (im Browser)
+
+[pruefstand/pruefstand.html](pruefstand/pruefstand.html) im Browser öffnen (im lokalen Ordner per Doppelklick). Darin läuft der echte Lua-Code mit nachgebautem Sender, Multiswitch, Soundmodul und CRSF-Monitor. Siehe [pruefstand/README.md](pruefstand/README.md).
+
+## Installation auf dem Sender (Test)
+
+1. `SCRIPTS/MIXES/seq.lua` nach `/SCRIPTS/MIXES/` auf die SD-Karte kopieren.
+2. `SCRIPTS/SEQ/seqcore.lua` und `SCRIPTS/SEQ/default.lua` nach `/SCRIPTS/SEQ/` kopieren. Eigene Abläufe als `/SCRIPTS/SEQ/<Modellname>.lua` (Sonderzeichen im Namen werden zu `_`).
+3. Im Modell unter „Benutzerdefinierte Skripte“ (Mixer-Skripte) `seq` eintragen.
+4. Kanäle: im Mischer als Quelle `SQ1` bis `SQ6` wählen.
+5. Am Multiswitch die Ausgänge über eine MKan-Gruppe auf die Sequenzer-Adresse legen (im Beispiel 8), am Soundmodul die Sound-Adresse (im Beispiel 9).
+
+Nicht für Ruder oder Fahrmotor verwenden: Bricht das Skript ab, kommen von ihm keine Befehle mehr.
+
+## Ablaufdatei
+
+Beispiel mit drei Abläufen: [SCRIPTS/SEQ/default.lua](SCRIPTS/SEQ/default.lua). Aktionen pro Schritt:
+
+| Aktion | Bedeutung |
+|---|---|
+| `{"sw", Adr, Ausgang, 0/1}` | Ausgang 1–8 an einer Adresse aus/an (WM-Befehl 0xA1/0x07) |
+| `{"snd", Adr, Sound, Sekunden}` | Sound-Bit für die angegebene Zeit an (Soundmodul, Sound-Adresse) |
+| `{"prop", Adr, Ausgang, Prozent, "r"}` | Ausgang 0–100 % (0xA1/0x02), mit `"r"` als Rampe über die Schrittdauer |
+| `{"ch", SQ-Nr, -100..100, "r"}` | Kanal-Ausgang des Skripts, mit `"r"` als Rampe |
+| `{"say", Datei}`, `{"haptic"}` | Ansage bzw. Vibration am Sender |
+| `{"start", Nr}`, `{"stop", Nr}` | Anderen Ablauf starten oder ausschalten |
+
+Schritt: `t = Sekunden` oder `wait = Bedingung` (optional `tmax`). Ablauf: `start`, `onRelease` (`finish`, `stop`, `off`, `reverse`), `back`, `pause`, `abort`, `loop` (`-1` = endlos), `loopFrom`, `atEnd` (`hold`, `off`). Global: `dest`, `refresh`, `failsafe`.
+
+## Tests
+
+```
+npm install
+npm test
+```
 
 ## Ziel-Sender
 
@@ -17,11 +53,11 @@ Radiomaster mit Farbdisplay, EdgeTX ab 2.11:
 | TX15 | 480 × 320 |
 | GX15 | 480 × 320 |
 
-## Geplanter Aufbau
+## Aufbau
 
 | Teil | Ort auf der SD-Karte | Aufgabe |
 |---|---|---|
-| Ablauf-Skript `seq.lua` | `/SCRIPTS/MIXES/` | Läuft als Mixer-Skript im Hintergrund, schickt WM-Befehle, gibt bis zu 6 Kanäle aus |
+| Ablauf-Skript `seq.lua` + `seqcore.lua` | `/SCRIPTS/MIXES/`, `/SCRIPTS/SEQ/` | Läuft als Mixer-Skript im Hintergrund, schickt WM-Befehle, gibt bis zu 6 Kanäle aus (fertig, v0.1.0) |
 | Werkzeug `SEQ` | `/SCRIPTS/TOOLS/` | Übersicht, Start/Stopp, Geräteliste per CRSF-Ping |
 | Abläufe | `/SCRIPTS/SEQ/` | Eine Datei pro Modell |
 | Editor | `editor/` (GitHub Pages) | Abläufe im Browser bearbeiten, Sender per USB als Laufwerk |
