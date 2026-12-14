@@ -1,0 +1,390 @@
+-- RC-Sequenzer-EdgeTX: Ablauf-Engine
+-- SPDX-License-Identifier: GPL-3.0-or-later
+-- Autor: PiperPilot
+--
+-- Reine Logik ohne EdgeTX-Aufrufe. Alles, was den Sender betrifft, kommt
+-- ueber die Tabelle "io" herein (siehe M.new). So laeuft derselbe Code im
+-- Mixer-Skript auf dem Sender, im Prüfstand im Browser und in den Tests.
+--
+-- Zeit: in 10-ms-Ticks wie getTime(). Werte:
+--   Schalter  "sw"   Adresse, Ausgang 1-8, 0/1         -> WM-Befehl 0xA1/0x07 bzw. 0x09
+--   Sound     "snd"  Adresse, Sound-Bit 1-8, Dauer s    -> Impuls auf dem Schalter-Bit
+--   Prop      "prop" Adresse, Ausgang 1-8, 0-100 %      -> WM-Befehl 0xA1/0x02
+--   Kanal     "ch"   Ausgang 1-6 des Skripts, -100..100 -> Mischer-Quelle
+--   "say" Datei, "tone" Hz ms, "haptic", "start"/"stop" Ablauf-Nr
+
+local M = {}
+M.VERSION = "0.1.0"
+
+local WM_REALM, WM_SET4, WM_SET4M, WM_PROP = 0xA1, 0x07, 0x09, 0x02
+local ORIGIN = 0xEA            -- Absender: Sender (wie Wilhelms Widget)
+local MAX_ADDR_PER_FRAME = 7   -- mehr nimmt die Modul-Firmware in 0x09 nicht an
+
+local function clamp(v, lo, hi)
+  if v < lo then return lo elseif v > hi then return hi end
+  return v
+end
+
+local function round(v)
+  if v >= 0 then return math.floor(v + 0.5) end
+  return -math.floor(-v + 0.5)
+end
+
+-- Bedingungen -----------------------------------------------------------
+-- {src="sa", op=">", val=0}   {all={...}}   {any={...}}   {never=true}
+local function test(io, c)
+  if c == nil then return false end
+  if c.all then
+    for _, x in ipairs(c.all) do if not test(io, x) then return false end end
+    return true
+  end
+  if c.any then
+    for _, x in ipairs(c.any) do if test(io, x) then return true end end
+    return false
+  end
+  if c.never then return false end
+  if c.always then return true end
+  local v = io.getValue(c.src) or 0
+  local op, val = c.op or ">", c.val or 0
+  if op == ">" then return v > val
+  elseif op == "<" then return v < val
+  elseif op == ">=" then return v >= val
+  elseif op == "<=" then return v <= val
+  elseif op == "=" or op == "==" then return v == val
+  elseif op == "~=" or op == "!=" then return v ~= val end
+  return false
+end
+M.test = test
+
+-- Schluessel der Ausgaenge
+local function key(a)
+  local t = a[1]
+  if t == "sw" or t == "snd" then return "s:" .. a[2] .. ":" .. a[3]
+  elseif t == "prop" then return "p:" .. a[2] .. ":" .. a[3]
+  elseif t == "ch" then return "c:" .. a[2] end
+end
+
+local function target(a)
+  local t = a[1]
+  if t == "sw" then return (a[4] or 1) ~= 0 and 1 or 0
+  elseif t == "snd" then return 1
+  elseif t == "prop" then return clamp(a[4] or 0, 0, 100)
+  elseif t == "ch" then return clamp(a[3] or 0, -100, 100) end
+end
+
+local function isRamp(a)
+  return (a[1] == "prop" and a[5] == "r") or (a[1] == "ch" and a[4] == "r")
+end
+
+local function stepTicks(step)
+  if step.t then return math.max(1, round(step.t * 100)) end
+  if step.tmax then return math.max(1, round(step.tmax * 100)) end
+  return 100 -- Warteschritt: Rampen laufen 1 s, rueckwaerts dauert er 1 s
+end
+
+-- Zustaende nach jedem Schritt vorausberechnen (fuer Rueckwaerts und Prüfstand)
+local function snapshots(seq)
+  local snap, cur = {}, {}
+  snap[0] = {}
+  for i, step in ipairs(seq.steps) do
+    for _, a in ipairs(step.act or {}) do
+      local k = key(a)
+      if k and a[1] ~= "snd" then cur[k] = target(a) end
+    end
+    local s = {}
+    for k, v in pairs(cur) do s[k] = v end
+    snap[i] = s
+  end
+  return snap
+end
+
+-- Engine -----------------------------------------------------------------
+-- cfg: Inhalt der Ablaufdatei. io: getValue(src), push(payload) -> true/false/nil,
+--      ready() -> true wenn Platz im CRSF-Puffer, play(file), tone(hz, ms), haptic()
+function M.new(cfg, io)
+  local E = {cfg = cfg, io = io, seqs = {}, out = {}, used = {}, addrs = {}, props = {},
+             sentS = {}, sentP = {}, lastS = {}, lastP = {}, pulses = {}, log = {},
+             halted = false, frames = 0, propCursor = 1}
+  E.dest = cfg.dest or 0
+  E.refresh = cfg.refresh or 100            -- Stand alle 1 s wiederholen
+  E.minGap = cfg.propGap or 5               -- Prop-Werte hoechstens alle 50 ms
+  for i, s in ipairs(cfg.seqs or {}) do
+    E.seqs[i] = {def = s, idx = i, state = "idle", step = 0, t0 = 0, dir = 1,
+                 snap = snapshots(s), lastStart = false, lastBack = false, rep = 0,
+                 from = {}, waitSince = 0}
+    for _, step in ipairs(s.steps or {}) do
+      for _, a in ipairs(step.act or {}) do
+        local k = key(a)
+        if k then
+          E.used[k] = true
+          if a[1] == "sw" or a[1] == "snd" then E.addrs[a[2]] = true end
+          if a[1] == "prop" then
+            if not E.props[k] then E.props[k] = {addr = a[2], o = a[3]}; table.insert(E.props, k) end
+          end
+        end
+      end
+    end
+  end
+  for k in pairs(E.used) do E.out[k] = 0 end
+  E.addrList = {}
+  for a in pairs(E.addrs) do table.insert(E.addrList, a) end
+  table.sort(E.addrList)
+  return setmetatable(E, {__index = M})
+end
+
+function M:note(msg)
+  local l = self.log
+  l[#l + 1] = msg
+  if #l > 30 then table.remove(l, 1) end
+end
+
+-- Aktionen eines Schritts beim Eintritt (vorwaerts)
+function M:enter(S, i, now)
+  local step = S.def.steps[i]
+  S.step, S.t0, S.from = i, now, {}
+  S.len = stepTicks(step)
+  for _, a in ipairs(step.act or {}) do
+    local t = a[1]
+    local k = key(a)
+    if t == "snd" then
+      self.out[k] = 1
+      self.pulses[k] = now + round((a[4] or 0.5) * 100)
+    elseif k then
+      if isRamp(a) then S.from[k] = {self.out[k] or 0, target(a)}
+      else self.out[k] = target(a) end
+    elseif t == "say" then if self.io.play then self.io.play(a[2]) end
+    elseif t == "tone" then if self.io.tone then self.io.tone(a[2] or 1000, a[3] or 200) end
+    elseif t == "haptic" then if self.io.haptic then self.io.haptic() end
+    elseif t == "start" then local o = self.seqs[a[2]]; if o then self:start(o, now) end
+    elseif t == "stop" then local o = self.seqs[a[2]]; if o then self:finish(o, "off") end
+    end
+  end
+  self:note(S.def.name .. ": Schritt " .. i .. (step.name and (" " .. step.name) or ""))
+end
+
+-- Rueckwaerts in Schritt i: von snap[i] nach snap[i-1]
+function M:enterBack(S, i, now)
+  local step = S.def.steps[i]
+  S.step, S.t0, S.from = i, now, {}
+  S.len = stepTicks(step)
+  local a0, a1 = S.snap[i - 1], S.snap[i]
+  local ramped = {}
+  for _, a in ipairs(step.act or {}) do if isRamp(a) then ramped[key(a)] = true end end
+  for k, v in pairs(a1) do
+    if ramped[k] then S.from[k] = {self.out[k] or v, a0[k] or 0} end
+  end
+  self:note(S.def.name .. ": zurueck Schritt " .. i)
+end
+
+function M:start(S, now)
+  if #(S.def.steps or {}) == 0 then return end
+  S.state, S.dir, S.rep = "run", 1, 0
+  self:enter(S, 1, now)
+end
+
+function M:back(S, now)
+  if S.step < 1 then return end
+  S.state, S.dir = "run", -1
+  self:enterBack(S, S.step, now)
+end
+
+-- Ablauf beenden. mode: "hold" (Ausgaenge bleiben), "off" (eigene Ausgaenge aus), "stop" (anhalten)
+function M:finish(S, mode)
+  if mode == "stop" then S.state = "stopped"; self:note(S.def.name .. ": angehalten"); return end
+  S.state = "idle"
+  if mode == "off" then
+    for _, step in ipairs(S.def.steps) do
+      for _, a in ipairs(step.act or {}) do
+        local k = key(a)
+        if k then self.out[k] = 0 end
+      end
+    end
+    S.step = 0
+    self:note(S.def.name .. ": aus")
+  else
+    self:note(S.def.name .. ": fertig")
+  end
+end
+
+function M:applyRamps(S, now)
+  local f = clamp((now - S.t0) / S.len, 0, 1)
+  for k, r in pairs(S.from) do
+    local v = r[1] + (r[2] - r[1]) * f
+    self.out[k] = round(v)
+  end
+end
+
+function M:advance(S, now)
+  local def = S.def
+  local step = def.steps[S.step]
+  local elapsed = now - S.t0
+  if S.dir > 0 then
+    local done
+    if step.wait then
+      done = test(self.io, step.wait) or (step.tmax ~= nil and elapsed >= S.len)
+    else
+      done = elapsed >= S.len
+    end
+    if not done then return end
+    for k, r in pairs(S.from) do self.out[k] = r[2] end
+    if S.step < #def.steps then
+      self:enter(S, S.step + 1, now)
+    else
+      S.rep = S.rep + 1
+      local loop = def.loop or 0
+      if loop < 0 or S.rep <= loop then
+        self:enter(S, def.loopFrom or 1, now)
+      else
+        self:finish(S, def.atEnd or "hold")
+      end
+    end
+  else
+    if elapsed < S.len then return end
+    for k, v in pairs(S.snap[S.step - 1]) do self.out[k] = v end
+    for k in pairs(S.snap[S.step]) do
+      if S.snap[S.step - 1][k] == nil then self.out[k] = 0 end
+    end
+    if S.step > 1 then
+      self:enterBack(S, S.step - 1, now)
+    else
+      S.step = 0
+      S.state = "idle"
+      self:note(def.name .. ": zurueck am Anfang")
+    end
+  end
+end
+
+-- Ein Durchlauf, aufgerufen vom Mixer-Skript (etwa alle 50 ms)
+function M:tick(now)
+  local io = self.io
+  -- Funkausfall: Zeit anhalten, nichts senden, danach alles neu senden
+  local fs = self.cfg.failsafe
+  local lost = fs and test(io, fs) or false
+  if lost then
+    if not self.halted then
+      self.halted, self.haltAt = true, now
+      self:note("Funk weg: Ablaeufe halten an")
+      if self.cfg.failsafeOff then
+        for _, S in ipairs(self.seqs) do if S.state == "run" then self:finish(S, "off") end end
+      end
+    end
+    return self:channels()
+  elseif self.halted then
+    local d = now - self.haltAt
+    for _, S in ipairs(self.seqs) do S.t0 = S.t0 + d end
+    for k, t in pairs(self.pulses) do self.pulses[k] = t + d end
+    self.halted = false
+    self.sentS, self.sentP = {}, {}
+    self:note("Funk wieder da: Stand wird neu gesendet")
+  end
+
+  for _, S in ipairs(self.seqs) do
+    local def = S.def
+    local st = test(io, def.start)
+    local bk = def.back and test(io, def.back) or false
+    if def.abort and test(io, def.abort) and S.state ~= "idle" then
+      self:finish(S, def.abortMode or "off")
+    end
+    if st and not S.lastStart then
+      if S.state == "stopped" then S.state = "run"; S.t0 = now - (S.pausedAt or 0)
+      elseif S.state ~= "run" or S.dir < 0 or def.restart then self:start(S, now) end
+    elseif not st and S.lastStart and S.state == "run" and S.dir > 0 then
+      local r = def.onRelease or "finish"
+      if r == "reverse" then self:back(S, now)
+      elseif r == "stop" then S.pausedAt = now - S.t0; self:finish(S, "stop")
+      elseif r == "off" then self:finish(S, "off") end
+    end
+    if bk and not S.lastBack and S.step > 0 then self:back(S, now) end
+    S.lastStart, S.lastBack = st, bk
+    if def.pause and test(io, def.pause) and S.state == "run" then
+      S.t0 = S.t0 + (now - (S.lastTick or now))
+    end
+    if S.state == "run" then
+      self:applyRamps(S, now)
+      self:advance(S, now)
+      if S.state == "run" then self:applyRamps(S, now) end
+    end
+    S.lastTick = now
+  end
+
+  for k, t in pairs(self.pulses) do
+    if now >= t then self.out[k] = 0; self.pulses[k] = nil end
+  end
+
+  self:send(now)
+  return self:channels()
+end
+
+-- 16-Bit-Wert fuer eine Adresse (2 Bit je Ausgang, wie im WM-Protokoll)
+function M:mask(addr)
+  local v = 0
+  for o = 1, 8 do
+    if (self.out["s:" .. addr .. ":" .. o] or 0) ~= 0 then v = v + (1 << (2 * (o - 1))) end
+  end
+  return v
+end
+
+function M:send(now)
+  local io = self.io
+  if io.ready and not io.ready() then return end
+  -- Schalter: alle faelligen Adressen in einem Frame
+  local due = {}
+  for _, a in ipairs(self.addrList) do
+    local m = self:mask(a)
+    if self.sentS[a] ~= m or now - (self.lastS[a] or -100000) >= self.refresh then
+      due[#due + 1] = {a, m}
+      if #due == MAX_ADDR_PER_FRAME then break end
+    end
+  end
+  if #due > 0 then
+    local p
+    if #due == 1 then
+      p = {self.dest, ORIGIN, WM_REALM, WM_SET4, due[1][1], due[1][2] >> 8, due[1][2] & 0xFF}
+    else
+      p = {self.dest, ORIGIN, WM_REALM, WM_SET4M, #due}
+      for _, d in ipairs(due) do
+        p[#p + 1] = d[1]; p[#p + 1] = d[2] >> 8; p[#p + 1] = d[2] & 0xFF
+      end
+    end
+    if io.push(p) then
+      for _, d in ipairs(due) do self.sentS[d[1]], self.lastS[d[1]] = d[2], now end
+      self.frames = self.frames + 1
+    end
+    return  -- ein Frame pro Durchlauf
+  end
+  -- Prop: reihum ein Ausgang pro Durchlauf
+  local n = #self.props
+  for i = 0, n - 1 do
+    local idx = (self.propCursor + i - 1) % n + 1
+    local k = self.props[idx]
+    local pr = self.props[k]
+    local v = self.out[k] or 0
+    local last = self.lastP[k] or -100000
+    if (self.sentP[k] ~= v and now - last >= self.minGap) or now - last >= self.refresh then
+      if io.push({self.dest, ORIGIN, WM_REALM, WM_PROP, pr.addr, pr.o - 1, v}) then
+        self.sentP[k], self.lastP[k] = v, now
+        self.frames = self.frames + 1
+        self.propCursor = idx % n + 1
+      end
+      return
+    end
+  end
+end
+
+-- Kanal-Ausgaenge fuer den Mischer (-1024..1024)
+function M:channels()
+  local o = self.out
+  local function c(i) return round((o["c:" .. i] or 0) * 1024 / 100) end
+  return c(1), c(2), c(3), c(4), c(5), c(6)
+end
+
+-- Kurzstatus fuer Anzeige/Prüfstand
+function M:status()
+  local r = {}
+  for i, S in ipairs(self.seqs) do
+    r[i] = {name = S.def.name, state = S.state, step = S.step, steps = #S.def.steps, dir = S.dir}
+  end
+  return r
+end
+
+return M
