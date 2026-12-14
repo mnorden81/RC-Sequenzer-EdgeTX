@@ -1,0 +1,372 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Sequenzer für EdgeTX</title>
+<meta name="claude:search" content="Vorschlag und interaktive Vorschau für einen Sequenzer als Lua-Skript für EdgeTX-Sender, gedacht für RC-Schiffsmodelle und Funktionsmodellbau. Man wählt eine Beispiel-Sequenz, startet sie und sieht Schritt für Schritt, welche Schaltbefehle über CRSF und ELRS an die Module gehen. Dazu Vergleich mit den Sequenzern in FrSky Ethos und Jeti, ein Editor-Konzept über USB und der Plan bis zu einem Beitrag für EdgeTX.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#081521);--ink:light-dark(#0d1b2a,#e6eef6);--mut:light-dark(#4a5b6c,#9fb2c4);--sea:#0a5ea8;--sea2:light-dark(#e6f1fb,#0f2840);--red:#e63946;--line:light-dark(#d5e2ee,#1f3a55);--card:light-dark(#f5f9fd,#0d2034)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Barlow,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Barlow Condensed",Barlow,sans-serif;line-height:1.05;margin:0 0 .4em}
+h1{font-size:clamp(32px,5vw,50px)}h2{font-size:clamp(28px,3.6vw,38px);margin-top:.2em}h3{font-size:22px}
+p{margin:.4em 0 .8em;max-width:72ch}
+.wrap{max-width:1240px;margin:0 auto;padding:0 20px}
+pre,.scroll{overflow-x:auto}code{overflow-wrap:anywhere;font-size:14px}
+header{background:var(--sea);color:#fff;padding:28px 0 22px}
+header p{color:#dcebf9;font-size:17px}
+header .verdict{background:#fff;color:#0d1b2a;border-left:6px solid var(--red);padding:12px 16px;border-radius:4px;margin-top:14px;max-width:none}
+nav.scroll{display:flex;gap:16px;white-space:nowrap;padding:10px 0;font-size:15px}
+nav a{color:var(--sea);font-weight:600}
+section{padding:34px 0;border-top:1px solid var(--line)}
+.band{background:var(--sea2)}
+.grid2{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:22px}
+@media(max-width:900px){.grid2{grid-template-columns:minmax(0,1fr)}}
+button,select{font:inherit;font-size:16px;min-height:44px;padding:0 16px;border-radius:6px;border:1px solid var(--line);background:var(--bg);color:var(--ink);cursor:pointer}
+button.pri{background:var(--red);border-color:var(--red);color:#fff;font-weight:600}
+button:focus-visible,select:focus-visible,input:focus-visible,a:focus-visible{outline:3px solid var(--red);outline-offset:2px}
+.ctrl{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:10px 0}
+.sim{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:14px}
+.steps{list-style:none;margin:0;padding:0}
+.steps li{display:grid;grid-template-columns:28px minmax(0,1fr) auto;gap:8px;padding:8px;border-radius:6px;border:1px solid transparent;align-items:start}
+.steps li.on{border-color:var(--red);background:light-dark(#fff,#132a42)}
+.steps .n{font-family:"Barlow Condensed";font-weight:700;font-size:20px;color:var(--sea)}
+.steps .t{font-size:14px;color:var(--mut)}
+.steps input{width:64px;font-size:16px;min-height:36px;border:1px solid var(--line);border-radius:4px;background:var(--bg);color:var(--ink);padding:0 6px}
+.tag{display:inline-block;font-size:12px;padding:0 6px;border-radius:3px;background:var(--sea);color:#fff;margin-right:4px}
+.tag.p{background:#6a4fb3}.tag.k{background:#2b7a4b}.tag.s{background:var(--red)}.tag.r{background:#555}
+.lanes{margin-top:12px}
+.lane{display:grid;grid-template-columns:170px minmax(0,1fr);gap:8px;align-items:center;margin:4px 0;font-size:14px}
+.track{position:relative;height:24px;background:light-dark(#e9eef3,#14283c);border-radius:4px;overflow:hidden}
+.seg{position:absolute;top:0;bottom:0;background:var(--sea);opacity:.85}
+.seg.ramp{background:linear-gradient(90deg,transparent,var(--sea))}
+.seg.snd{background:var(--red)}
+.ph{position:absolute;top:0;bottom:0;width:2px;background:var(--red);box-shadow:0 0 0 1px #fff}
+.radio{background:#111;border-radius:14px;padding:16px;color:#e8e8e8;font:15px/1.35 ui-monospace,Consolas,monospace;border:6px solid #333}
+.radio .scr{background:#1a2733;border-radius:4px;padding:10px;aspect-ratio:480/272;display:flex;flex-direction:column;gap:5px;overflow:hidden}
+.radio .hd{display:flex;justify-content:space-between;color:#8fd0ff}
+.radio .bar{display:grid;grid-template-columns:70px minmax(0,1fr) 44px;gap:6px;align-items:center;font-size:13px}
+.radio .b{height:10px;background:#2c3e50;position:relative}
+.radio .b i{position:absolute;top:0;bottom:0;background:#4fc3f7}
+.radio .b:after{content:"";position:absolute;left:50%;top:-2px;bottom:-2px;width:1px;background:#777}
+.lamps{display:flex;flex-wrap:wrap;gap:10px;margin-top:12px}
+.lamp{display:flex;align-items:center;gap:6px;font-size:14px}
+.lamp b{width:18px;height:18px;border-radius:50%;background:#55606b;display:inline-block}
+.lamp.on b{background:#ffd54a;box-shadow:0 0 10px #ffd54a}
+.mon{margin-top:10px;background:#0b1620;color:#9fe6a0;font:13px/1.45 ui-monospace,Consolas,monospace;border-radius:6px;padding:8px 10px;height:150px;overflow:auto}
+.mon .c{color:#7fa7c9}
+.log{font-size:14px;color:var(--mut);min-height:2em;margin-top:8px}
+table{border-collapse:collapse;width:100%;font-size:15px}
+th,td{text-align:left;padding:8px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-family:"Barlow Condensed";font-size:18px}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:16px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:16px}
+.big{font-family:"Barlow Condensed";font-size:40px;color:var(--sea);line-height:1}
+.flow{display:flex;flex-wrap:wrap;gap:8px;align-items:stretch}
+.flow div{flex:1 1 170px;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:12px}
+.flow div b{display:block;color:var(--sea);font-family:"Barlow Condensed";font-size:20px}
+.arch{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px;align-items:stretch}
+.arch div{border:2px solid var(--sea);border-radius:8px;padding:12px;background:var(--bg)}
+.arch div.hl{border-color:var(--red)}
+.arch b{font-family:"Barlow Condensed";font-size:20px;display:block}
+ol.q li{margin-bottom:10px}
+.steps2{counter-reset:s;list-style:none;padding:0;margin:0}
+.steps2 li{counter-increment:s;display:grid;grid-template-columns:44px minmax(0,1fr);gap:10px;padding:10px 0;border-bottom:1px solid var(--line)}
+.steps2 li::before{content:counter(s);font-family:"Barlow Condensed";font-size:30px;color:var(--sea);line-height:1}
+.note{font-size:14px;color:var(--mut)}
+footer{padding:24px 0;font-size:14px;color:var(--mut)}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;font-weight:600}.stack td:empty{display:none}.lane{grid-template-columns:110px minmax(0,1fr)}}
+</style><script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script></head>
+<body>
+<header><div class="wrap">
+<h1>Sequenzer für EdgeTX: Abläufe, die direkt als CRSF-Schaltbefehle über ELRS zu den Modulen gehen</h1>
+<p>Fassung 2, nach deinen Antworten vom 12.12. Ein Schalter startet eine Folge von Schritten. Jeder Schritt schaltet Ausgänge an Wilhelms und deinen Modulen, dimmt, bewegt Servos, löst Sounds aus und wartet auf eine Zeit oder eine Bedingung, auch auf Telemetrie.</p>
+<p class="verdict"><b>Empfehlung:</b> Ein Mixer-Skript auf dem Sender schickt die gleichen WM-Befehle wie Wilhelms Widget (Schalten und Proportional) und gibt zusätzlich bis zu 6 Kanäle aus. 16 Abläufe pro Modell mit je bis zu 32 Schritten. Bearbeitet wird am PC im Browser, der Sender hängt per USB-Kabel als Laufwerk dran. Eigenes Repo, später ein Beitrag an EdgeTX. Deine Module verstehen diese Befehle heute schon, es braucht keine neue Firmware.</p>
+</div></header>
+<div class="wrap"><nav class="scroll" aria-label="Abschnitte"><a href="#vorschau">Vorschau</a><a href="#elrs">CRSF und ELRS</a><a href="#sender">Sender</a><a href="#aufbau">Aufbau</a><a href="#widget">Widget</a><a href="#editor">Editor über USB</a><a href="#plan">Plan und EdgeTX</a><a href="#stand">Stand der Technik</a><a href="#fragen">Offen</a></nav></div>
+
+<section class="band" id="vorschau"><div class="wrap">
+<h2>So würde es laufen</h2>
+<p class="note">Beispiel-Sequenzen zum Ausprobieren, Adressen sind Muster. Zeiten in den Schritten kannst du ändern. Unten rechts siehst du die Befehle, die das Skript über ELRS schicken würde.</p>
+<div class="ctrl">
+<select id="preset" aria-label="Beispiel"></select>
+<button class="pri" id="go">Start</button>
+<button id="pause">Pause</button>
+<button id="back">Rückwärts</button>
+<button id="cond" hidden>Bedingung erfüllen</button>
+<button id="lost">Funk weg</button>
+<button id="reset">Zurücksetzen</button>
+<label class="note"><input type="checkbox" id="fast"> 4-fach schnell</label>
+</div>
+<div class="grid2">
+<div class="sim">
+<ul class="steps" id="steps"></ul>
+<div class="lanes" id="lanes"></div>
+</div>
+<div>
+<div class="radio"><div class="scr" id="scr"></div></div>
+<div class="lamps" id="lamps"></div>
+<div class="mon" id="mon" aria-label="CRSF-Monitor"></div>
+<div class="log" id="log"></div>
+</div>
+</div>
+</div></section>
+
+<section id="elrs"><div class="wrap">
+<h2>Was CRSF und ELRS hier möglich machen</h2>
+<p>Ich habe nachgesehen, was deine Firmware heute schon annimmt und was Wilhelm in seinen Skripten nutzt. Daraus ergeben sich diese Bausteine. Alles in Stufe 1 läuft mit den Modulen, wie sie jetzt sind.</p>
+<div class="scroll"><table class="stack">
+<thead><tr><th>Baustein</th><th>Was er macht</th><th>Heute vorhanden?</th><th>Stufe</th></tr></thead>
+<tbody>
+<tr><td><span class="tag">WM-Schalter</span></td><td>Ausgang 1 bis 8 an einer Adresse ein oder aus. Befehl <code>0xA1/0x07</code> (wie das Widget), mehrere Adressen in einem Befehl mit <code>0x09</code>.</td><td>Ja, in allen Multiswitch- und Soundmodulen (Einzelkanal, MKan-Gruppen, Sound-Adresse).</td><td>1</td></tr>
+<tr><td><span class="tag p">WM-Prop</span></td><td>Ausgang mit 0 bis 100 % (dimmen, Pumpe langsam hochfahren, Rampen). Befehl <code>0xA1/0x02</code>.</td><td>Ja, MWprop in den Multiswitch-Modulen.</td><td>1</td></tr>
+<tr><td><span class="tag s">Sound</span></td><td>Sound N am Soundmodul auslösen, über dessen Sound-Adresse (WM-Schalter-Bit).</td><td>Ja, Sound-Adresse in MS-Sound, Sound Mini, Sound-Basis.</td><td>1</td></tr>
+<tr><td><span class="tag k">Kanal</span></td><td>Bis zu 6 Ausgänge des Skripts als Mischer-Quelle, z. B. für Servos (Wasserwerfer, Kran).</td><td>Ja, EdgeTX-Mischer.</td><td>1</td></tr>
+<tr><td><span class="tag r">Bedingung</span></td><td>Weiter oder Abbruch nach Schalter, Logikschalter, Kanalwert oder Telemetrie: Link-Qualität, Akkuspannung, eigene Sensoren (z. B. Leck).</td><td>Ja, alle ELRS-Telemetriewerte sind im Skript lesbar.</td><td>1</td></tr>
+<tr><td><span class="tag r">Funkausfall</span></td><td>Fällt der Rückkanal aus, hält der Ablauf an oder schaltet einen sicheren Zustand. Nach Wiederkehr schickt das Skript den aktuellen Zustand nochmal.</td><td>Ja, über die Link-Telemetrie.</td><td>1</td></tr>
+<tr><td><span class="tag r">Geräteliste</span></td><td>Das Skript fragt per CRSF-Ping, welche Module am Empfänger hängen, mit Name und Adresse. Der Editor bietet sie dann zur Auswahl an.</td><td>Ja, alle deine Module antworten mit DEVICE_INFO.</td><td>2</td></tr>
+<tr><td><span class="tag k">Kanäle 17 bis 32</span></td><td>Zusätzliche Kanäle als CRSF-Befehl, wie Wilhelms <code>crsfch.lua</code> (8 Bit pro Kanal).</td><td>Nein, deine Module werten das noch nicht aus. Bräuchte eine kleine Firmware-Ergänzung.</td><td>3</td></tr>
+<tr><td><span class="tag r">Rückmeldung</span></td><td>Modul meldet „Sound fertig“ oder „Endschalter erreicht“ als Telemetrie, der Ablauf wartet darauf.</td><td>Nein, wäre neu in der Firmware.</td><td>3</td></tr>
+</tbody></table></div>
+<p class="note">Wilhelm schickt aus seinen Mixer-Skripten selbst CRSF-Befehle (<code>crsfch.lua</code>). Das zeigt, dass der Weg aus einem Mixer-Skript funktioniert.</p>
+</div></section>
+
+<section id="sender"><div class="wrap">
+<h2>Radiomaster mit Farbdisplay: alle vier geeignet</h2>
+<p>Geprüft im EdgeTX-Quellcode (Stand Nightly 11.12.2026): Mixer-Skripte sind bei allen vier Farb-Sendern von Radiomaster eingeschaltet. Der Befehl zum Senden von CRSF-Frames ist überall da, und die SD-Karte lässt sich überall per USB als Laufwerk öffnen.</p>
+<div class="scroll"><table class="stack">
+<thead><tr><th>Sender</th><th>Display</th><th>Mixer-Skripte</th><th>Hinweis</th></tr></thead>
+<tbody>
+<tr><td><b>TX16S / TX16S MK2</b></td><td>480 × 272</td><td>ja, 9 Skripte je 6 Ausgänge</td><td>Kleinster Bildschirm, ältester Prozessor (F429). Darauf messe ich Speicher und Rechenzeit, dann passt es auf allen.</td></tr>
+<tr><td><b>TX16S MK3</b></td><td>800 × 480</td><td>ja, 9 Skripte je 6 Ausgänge</td><td>Eigenes Ziel in EdgeTX, schneller H7-Prozessor.</td></tr>
+<tr><td><b>TX15</b></td><td>480 × 320</td><td>ja, 9 Skripte</td><td>H7-Prozessor.</td></tr>
+<tr><td><b>GX15</b></td><td>480 × 320</td><td>ja, 9 Skripte</td><td>H7-Prozessor.</td></tr>
+</tbody></table></div>
+<p>Was daraus folgt:</p>
+<ul>
+<li><b>Bildschirm:</b> Das Werkzeug am Sender baue ich mit den LVGL-Bausteinen, die EdgeTX seit 2.11 für Lua anbietet (wie Wilhelms NG-Widget). Die passen sich an alle drei Bildschirmgrößen an.</li>
+<li><b>Takt:</b> EdgeTX ruft Mixer-Skripte etwa alle 50 ms auf. Schritte und Rampen laufen also in 50-ms-Schritten, für Licht, Sound und Pumpen reicht das gut.</li>
+<li><b>Mindestversion:</b> EdgeTX 2.11 (wegen LVGL), getestet auch auf deiner Nightly.</li>
+<li><b>Widget und Sequenzer</b> laufen in EdgeTX getrennt und können keine Variablen teilen. Austausch ginge nur über die gemeinsamen Speicherplätze (ShmVar), siehe Weg B.</li>
+<li><b>Schwarz-Weiß-Sender</b> (Boxer, Pocket, Zorro, MT12, GX12, TX12): Das Ablauf-Skript selbst würde dort auch laufen, nur das Werkzeug am Sender gäbe es erst einmal nicht. Bearbeitet wird ja am PC.</li>
+</ul>
+</div></section>
+
+<section class="band" id="aufbau"><div class="wrap">
+<h2>Aufbau: drei Teile, ein Ablaufformat</h2>
+<div class="arch">
+<div class="hl"><b>seq.lua (Mixer-Skript)</b>Läuft immer im Hintergrund. Liest die Abläufe des aktiven Modells, zählt die Zeit, prüft Bedingungen, schickt WM-Befehle und gibt 6 Kanäle aus. Schickt bei Änderung sofort und alle 1 s den Stand zur Sicherheit nochmal.</div>
+<div><b>SEQ (Werkzeug am Sender)</b>Übersicht aller Abläufe, Start und Stopp von Hand, Zeiten ändern, Geräteliste per CRSF-Ping einlesen und für den Editor auf die SD-Karte schreiben.</div>
+<div><b>Editor (Browser am PC)</b>Abläufe bearbeiten und im Browser durchspielen. Liest und schreibt direkt auf der SD-Karte des Senders über USB.</div>
+</div>
+<h3 style="margin-top:22px">Ein Ablauf</h3>
+<div class="flow">
+<div><b>Start</b>Schalter, Logikschalter, Taste oder ein anderer Ablauf. Rückwärts-Bedingung wie bei Ethos.</div>
+<div><b>Schritt</b>Beliebig viele Aktionen: WM-Schalter, WM-Prop (Sprung oder Rampe), Sound, Kanal, Ansage, Vibration.</div>
+<div><b>Weiter</b>Nach Zeit oder wenn eine Bedingung stimmt. Optional mit Höchstwartezeit.</div>
+<div><b>Ende</b>Halten, alles aus, Schleife, n-mal wiederholen oder anderen Ablauf starten.</div>
+<div><b>Abbruch</b>Jederzeit per Schalter, bei Funkausfall oder Telemetrie-Alarm (z. B. Leck).</div>
+</div>
+<p style="margin-top:14px"><b>Umfang:</b> 16 Abläufe pro Modell, je bis zu 32 Schritte, mehrere dürfen gleichzeitig laufen. Die genaue Obergrenze messe ich am Sender (Speicher und Rechenzeit des Mixer-Skripts). Ruder und Fahrmotor bleiben außen vor: Bricht das Skript ab, kommen von ihm keine Befehle mehr.</p>
+</div></section>
+
+<section id="widget"><div class="wrap">
+<h2>Zusammenspiel mit Wilhelms Widget</h2>
+<p>Ein WM-Befehl setzt immer alle 8 Ausgänge einer Adresse auf einmal. Würden Widget und Sequenzer dieselbe Adresse bedienen, würden sie sich gegenseitig überschreiben.</p>
+<div class="cards">
+<div class="card"><div class="big">A</div><h3>Eigene Adressen (Stufe 1)</h3><p>Der Sequenzer bekommt eigene Adressen, z. B. 8 bis 11. Am Modul ordnest du einen Ausgang über eine <b>MKan-Gruppe</b> dieser Adresse zu, das geht in deiner Firmware schon. Widget und Sequenzer stören sich dann nie.</p></div>
+<div class="card"><div class="big">B</div><h3>Gemeinsam mit dem Widget (später)</h3><p>Wilhelms ältere Skripte tauschen Werte über gemeinsame Variablen (Shared Memory) aus. Das NG-Widget kann das noch nicht. Mit einer kleinen Ergänzung bei Wilhelm könnte der Sequenzer Tasten im Widget „drücken“ und das Widget zeigt den Zustand an. Das würde ich ihm vorschlagen, wenn Stufe 1 läuft.</p></div>
+</div>
+</div></section>
+
+<section class="band" id="editor"><div class="wrap">
+<h2>Editor im Browser, Sender per USB-Kabel</h2>
+<ol class="steps2">
+<li><span>Sender mit USB-Kabel an den PC, am Sender <b>„USB-Speicher (SD)“</b> wählen. Die SD-Karte erscheint als Laufwerk.</span></li>
+<li><span>Editor-Seite in Chrome oder Edge öffnen (liegt auf GitHub Pages, wie der Web-Flasher). Einmal das Laufwerk auswählen und erlauben.</span></li>
+<li><span>Der Editor liest die Modelle von der Karte, mit Namen, Schaltern und Kanalnamen, und die Geräteliste vom Werkzeug. Du wählst Modell und Ablauf.</span></li>
+<li><span>Schritte anlegen, im Browser durchspielen wie oben, speichern. Die Datei landet direkt auf der Karte unter <code>/SCRIPTS/SEQ/</code>.</span></li>
+<li><span>USB trennen, fertig. Vorher wird eine Sicherung der alten Datei angelegt.</span></li>
+</ol>
+<p class="note">Firefox kann nicht direkt auf Laufwerke schreiben, dort gibt es Laden und Speichern als Datei. Später möglich: Live-Test über USB-Seriell, während der Sender läuft.</p>
+</div></section>
+
+<section id="plan"><div class="wrap">
+<h2>Plan: eigenes Repo, danach Beitrag an EdgeTX</h2>
+<ol class="steps2">
+<li><span><b>Repo anlegen.</b> Vorschlag Name <code>RC-Sequenzer-EdgeTX</code>, Lizenz GPL-3.0 wie dein Widget-Konverter. Das Repo musst du auf github.com selbst anlegen, ich darf das von hier nicht.</span></li>
+<li><span><b>Prüfstand.</b> Der echte Lua-Code läuft im Browser (wie bei deinen Modulen), mit Sender-Bildschirm, CRSF-Monitor und deinen Modulen als Simulation.</span></li>
+<li><span><b>Stufe 1.</b> seq.lua mit WM-Schalter, WM-Prop, Sound, Kanal, Bedingungen und Funkausfall. Dazu das Werkzeug und der Editor. Test an deinem Sender mit einem Multiswitch und einem Soundmodul.</span></li>
+<li><span><b>Stufe 2.</b> Geräteliste per CRSF-Ping, Widget-Zusammenspiel mit Wilhelm abstimmen.</span></li>
+<li><span><b>Beitrag an EdgeTX.</b> Zuerst das fertige Skript als Pull Request an die Sammlung <code>EdgeTX/lua-scripts</code>. Ein Sequenzer fest in der EdgeTX-Firmware (wie bei Ethos) wäre viel C++-Arbeit; dafür würde ich zuerst eine Diskussion bei EdgeTX eröffnen und das Lua-Skript als Vorlage zeigen.</span></li>
+</ol>
+<p><b>Stand bei EdgeTX (geprüft 14.12.2026):</b> Es gibt keinen Pull Request für einen Sequenzer, auch nicht in <code>EdgeTX/lua-scripts</code>. Es gibt aber den offenen Wunsch <a href="https://github.com/EdgeTX/edgetx/issues/7455">#7455 „Advanced Sequencer Function“</a> (Juni 2026, wie bei Jeti). Die Antworten dort: „gute Gelegenheit für ein Lua-Skript von Dritten“ und „nimm die vorhandenen Bausteine“ (RC-Soar-Anleitung mit Zeitbasis und Kurven). Von den Entwicklern selbst gibt es keine Zusage. Unser Lua-Skript ist also genau der Weg, den dort vorgeschlagen wird. Wenn es läuft, kann man es in #7455 vorstellen.</p>
+<p class="note">Du nutzt die Nightly von EdgeTX. Ich entwickle gegen die aktuelle Lua-Schnittstelle und prüfe zusätzlich, dass es auf der letzten stabilen Version läuft, sonst würde der EdgeTX-Beitrag scheitern.</p>
+</div></section>
+
+<section class="band" id="stand"><div class="wrap">
+<h2>Stand der Technik (aus Fassung 1)</h2>
+<div class="scroll"><table class="stack">
+<thead><tr><th>System</th><th>Wie es funktioniert</th><th>Übernommen</th></tr></thead>
+<tbody>
+<tr><td><b>FrSky Ethos 26.1</b> Mischer „Sequencer“</td><td>Vorwärts- und Rückwärts-Bedingung, getrennte Dauer, Kurven bis 21 Punkte pro Ausgang, Pause, „Early“ (Umkehr mitten im Ablauf), Schleife.</td><td>Rückwärts, Pause, Umkehr, Schleife, Rampen</td></tr>
+<tr><td><b>Jeti DC/DS</b> Sequenzer Q1 …</td><td>Zeit-Wert-Punkte (bis 16), ein Schalter startet, überschreibt genau einen Kanal, „Sequenz immer beenden“.</td><td>„Immer beenden“ als Option</td></tr>
+<tr><td><b>EdgeTX</b></td><td>Nichts eingebaut, nur Logikschalter mit Verzögerung und Dauer. Kein verbreitetes Sequenzer-Skript gefunden.</td><td>Lücke, die wir füllen</td></tr>
+</tbody></table></div>
+<p class="note">Neu gegenüber Ethos und Jeti: Warten auf Bedingungen und Telemetrie, Schaltbefehle direkt an Module statt nur Kanäle, Sounds im Ablauf, Verhalten bei Funkausfall.</p>
+</div></section>
+
+<section id="fragen"><div class="wrap">
+<h2>Was noch offen ist</h2>
+<ol class="q">
+<li><b>Passt der Plan</b> mit eigenen Sequenzer-Adressen (Weg A) für den Anfang?</li>
+<li><b>Repo:</b> Legst du <code>RC-Sequenzer-EdgeTX</code> an (privat oder gleich öffentlich)? Dann baue ich als Nächstes den Prüfstand.</li>
+</ol>
+</div></section>
+
+<footer><div class="wrap">
+Quellen: <a href="https://ethos-doc.frsky-rc.com/model-setup/mixes/">Ethos-Handbuch, Mischer „Sequencer“</a> ·
+<a href="https://manualslib.com/manual/1721991/Duplex-Jeti-Ds-12.html?page=96">Jeti DS-12 Handbuch, Sequenzer</a> ·
+<a href="https://luadoc.edgetx.org/v/next-snapshot/overview/script-types/mixes-scripts">EdgeTX Lua: Mixer-Skripte</a> ·
+<a href="https://luadoc.edgetx.org/next-snapshot/lua-api-reference/rf-module/crossfiretelemetrypush">EdgeTX Lua: crossfireTelemetryPush</a> ·
+<a href="https://github.com/wimalopaan/LUA">Wilhelm Meier, LUA (crsfch.lua, shm.lua)</a> ·
+<a href="https://github.com/EdgeTX/lua-scripts">EdgeTX/lua-scripts</a> · <a href="https://github.com/EdgeTX/edgetx/issues/7455">EdgeTX Issue #7455</a> · <a href="https://rc-soar.com/edgetx/setups/sequencer/index.php">RC-Soar: Sequencer in EdgeTX ohne Lua</a> · <a href="https://github.com/EdgeTX/edgetx">EdgeTX-Quellcode (Ziele tx16s, tx16smk3, tx15, gx15)</a><br>
+Vorschlag von PiperPilot · Beispiel-Sequenzen und Adressen sind Muster, keine echten Modell-Einstellungen.
+</div></footer>
+
+<script>
+{
+const OUT=[
+ {t:'sw',a:8,o:1,n:'Positionslichter',k:'Adr 8·1'},
+ {t:'sw',a:8,o:2,n:'Radar',k:'Adr 8·2'},
+ {t:'snd',a:9,n:'Sounds',k:'Snd 9'},
+ {t:'prop',a:8,o:4,n:'Pumpe',k:'Adr 8·P4'},
+ {t:'ch',c:9,n:'Wasserwerfer',k:'CH9'},
+ {t:'sw',a:8,o:3,n:'Blaulicht',k:'Adr 8·3'}];
+const TAG={sw:'<span class="tag">Schalter</span>',prop:'<span class="tag p">Prop</span>',snd:'<span class="tag s">Sound</span>',ch:'<span class="tag k">Kanal</span>'};
+const P={
+ablegen:{name:'Ablegen',loop:false,steps:[
+ {n:'Positionslichter an',d:1,a:[[0,100]]},
+ {n:'Radar an, Pumpe langsam hoch',d:3,a:[[1,100],[3,60,'r']]},
+ {n:'Horn lang',d:2,a:[[2,1]]},
+ {n:'Pause',d:1,a:[[2,0]]},
+ {n:'Horn kurz, kurz',d:2,a:[[2,2]]},
+ {n:'Diesel starten',d:2,a:[[2,3]]},
+ {n:'Warten bis Gas > 5 %',d:0,a:[[2,0]],c:'Gas > 5 %'},
+ {n:'Ansage „Leinen los“',d:1,a:[[3,0,'r']],s:'Sender: „Leinen los“'}]},
+feuer:{name:'Feuerlöschboot (Schleife)',loop:true,steps:[
+ {n:'Blaulicht an, Pumpe hoch',d:2,a:[[5,100],[3,100,'r']]},
+ {n:'Werfer nach links',d:3,a:[[4,-80,'r']]},
+ {n:'Werfer nach rechts',d:5,a:[[4,80,'r']]},
+ {n:'Werfer zur Mitte',d:2,a:[[4,0,'r']]}]},
+anker:{name:'Anker werfen',loop:false,steps:[
+ {n:'Glocke',d:3,a:[[2,4]]},
+ {n:'Ankerwinde',d:6,a:[[2,5]]},
+ {n:'Ankerlicht an, Radar aus',d:2,a:[[2,0],[0,100],[1,0]],s:'Sender: Vibration'}]}
+};
+const $=id=>document.getElementById(id);
+const hx=n=>n.toString(16).toUpperCase().padStart(2,'0');
+let seq,t=0,run=false,dir=1,last=0,waitDone=false,logs=[],mon=[],sent={},lastRefresh=0,lostLink=false,lastStep=-1;
+const sel=$('preset');
+sel.innerHTML=Object.entries(P).map(([k,v])=>`<option value="${k}">${v.name}</option>`).join('');
+const dur=s=>s.d||2;
+const total=()=>seq.steps.reduce((a,s)=>a+dur(s),0);
+function fmtA(a){const o=OUT[a[0]];
+ if(o.t==='snd')return TAG.snd+(a[1]?'Sound '+a[1]:'aus');
+ if(o.t==='sw')return TAG.sw+o.n+(a[1]?' an':' aus');
+ return TAG[o.t]+o.n+(a[2]?' Rampe → ':' = ')+a[1]+' %';}
+function load(){seq=JSON.parse(JSON.stringify(P[sel.value]));t=0;run=false;dir=1;waitDone=false;logs=[];mon=[];sent={};lastStep=-1;lostLink=false;drawSteps();drawLanes();show();}
+function drawSteps(){
+ $('steps').innerHTML=seq.steps.map((s,i)=>`<li id="st${i}"><span class="n">${i+1}</span><span>${s.n}<br><span class="t">${s.a.map(fmtA).join(' ')}${s.s?' <span class="tag r">Sender</span>'+s.s.replace('Sender: ',''):''}${s.c?' <span class="tag r">wartet</span>'+s.c:''}</span></span>${s.d?`<label class="t"><input type="number" min="0.5" max="60" step="0.5" value="${s.d}" data-i="${i}" aria-label="Dauer Schritt ${i+1}"> s</label>`:'<span class="t">warten</span>'}</li>`).join('');
+ for(const inp of $('steps').querySelectorAll('input'))inp.onchange=e=>{const v=+e.target.value;if(v>0){seq.steps[+e.target.dataset.i].d=v;drawLanes();show();}};
+}
+function vals(tt){
+ const v=[0,0,0,0,0,0];let st=0,cur=-1;
+ for(const [i,s] of seq.steps.entries()){
+  const d=dur(s);if(tt<st)break;
+  const f=Math.min(1,(tt-st)/d);
+  for(const a of s.a){v[a[0]]=a[2]?Math.round(v[a[0]]+(a[1]-v[a[0]])*f):a[1]}
+  cur=i;st+=d;
+ }
+ return {v,cur};
+}
+function drawLanes(){
+ const T=total();let h='';
+ OUT.forEach((o,k)=>{
+  let st=0,segs='';
+  seq.steps.forEach(s=>{const d=dur(s);const ra=s.a.find(a=>a[0]===k&&a[2]);const ve=vals(st+d-.001).v[k];
+   if(ve!==0||ra)segs+=`<span class="seg ${ra?'ramp':''} ${o.t==='snd'?'snd':''}" style="left:${st/T*100}%;width:${d/T*100}%;opacity:${ra?.85:Math.max(.35,Math.abs(ve)/100)}"></span>`;st+=d;});
+  h+=`<div class="lane"><span>${o.n} <span class="note">${o.k}</span></span><div class="track">${segs}<span class="ph" data-ph></span></div></div>`;
+ });
+ $('lanes').innerHTML=h;
+}
+function frames(v,force){
+ const out=[];
+ const bits={};
+ OUT.forEach((o,k)=>{if(o.t==='sw'){bits[o.a]=(bits[o.a]||0)|((v[k]?1:0)<<(o.o-1));}
+  if(o.t==='snd'){bits[o.a]=(bits[o.a]||0)|(v[k]?1<<(v[k]-1):0);}});
+ for(const a in bits){const key='s'+a;if(force||sent[key]!==bits[a]){sent[key]=bits[a];
+  let st=0;for(let i=0;i<8;i++)if(bits[a]>>i&1)st|=1<<(2*i);
+  out.push(`32 C8 EA A1 07 ${hx(+a)} ${hx(st>>8)} ${hx(st&255)}<span class="c">  Schalter Adr ${a} = ${bits[a].toString(2).padStart(8,'0')}</span>`);}}
+ OUT.forEach((o,k)=>{if(o.t==='prop'){const key='p'+o.a+o.o;const val=Math.max(0,v[k]);
+  if(force||sent[key]===undefined||Math.abs(sent[key]-val)>=5||(val!==sent[key]&&(val===0||val===100))){sent[key]=val;
+  out.push(`32 C8 EA A1 02 ${hx(o.a)} ${hx(o.o-1)} ${hx(val)}<span class="c">  Prop Adr ${o.a} Ausg ${o.o} = ${val} %</span>`);}}});
+ return out;
+}
+function show(){
+ const T=total(),{v,cur}=vals(t);
+ for(const p of document.querySelectorAll('[data-ph]'))p.style.left=(t/T*100)+'%';
+ seq.steps.forEach((s,i)=>$('st'+i).classList.toggle('on',i===cur&&t<T));
+ const st=cur>=0?seq.steps[cur]:null;
+ const waiting=run&&st&&!st.d&&!waitDone;
+ $('cond').hidden=!waiting;
+ if(waiting)$('cond').textContent='Bedingung erfüllen: '+st.c;
+ $('lost').textContent=lostLink?'Funk wieder da':'Funk weg';
+ const state=lostLink?'FUNK WEG, HÄLT':run?(waiting?'WARTET':dir>0?'LÄUFT ▶':'ZURÜCK ◀'):(t>=T?'FERTIG':'BEREIT');
+ $('scr').innerHTML=`<div class="hd"><span>SEQ ${seq.name}</span><span>${t.toFixed(1)} s</span></div>
+ <div>${state} · Schritt ${Math.max(cur+1,1)}/${seq.steps.length}</div>`+
+ OUT.map((o,k)=>{const x=o.t==='snd'?(v[k]?100:0):v[k];return `<div class="bar"><span>${o.k}</span><span class="b"><i style="${x>=0?'left:50%;width:'+x/2+'%':'right:50%;width:'+(-x)/2+'%'}"></i></span><span>${o.t==='snd'?(v[k]?'S'+v[k]:'-'):o.t==='sw'?(v[k]?'an':'aus'):v[k]+'%'}</span></div>`}).join('');
+ $('lamps').innerHTML=OUT.filter(o=>o.t!=='snd').map(o=>{const k=OUT.indexOf(o);return `<span class="lamp ${Math.abs(v[k])>20?'on':''}"><b></b>${o.n}</span>`}).join('');
+ $('log').textContent=logs.slice(-3).join(' · ');
+ $('mon').innerHTML=mon.slice(-40).join('<br>')||'<span class="c">CRSF-Monitor: noch nichts gesendet</span>';
+ $('mon').scrollTop=1e6;
+}
+function pushMon(arr,tt){for(const f of arr)mon.push(`<span class="c">${tt.toFixed(1)}s</span> ${f}`);}
+function tick(ts){
+ if(!run)return;
+ const dt=Math.min(.1,(ts-last)/1000)*($('fast').checked?4:1);last=ts;
+ const T=total(),{cur}=vals(t);const st=seq.steps[cur];
+ if(!lostLink&&!(dir>0&&st&&!st.d&&!waitDone))t+=dt*dir;
+ const n=vals(t).cur;
+ if(n!==cur)waitDone=false;
+ if(n!==lastStep&&dir>0&&n>=0){const s=seq.steps[n];if(s.s)logs.push(s.s);lastStep=n;}
+ if(t>=T){if(seq.loop){t=dur(seq.steps[0])-.01;lastStep=0;}else{t=T;run=false;logs.push('Sequenz fertig');}}
+ if(t<=0){t=0;run=false;logs.push('Zurück am Anfang, alles aus');}
+ if(!lostLink){
+  lastRefresh+=dt;const force=lastRefresh>=1;if(force)lastRefresh=0;
+  const f=frames(vals(t).v,false);pushMon(f,t);
+  if(force&&!f.length){mon.push(`<span class="c">${t.toFixed(1)}s  Wiederholung des Stands (1 s)</span>`);frames(vals(t).v,true);}
+ }
+ show();requestAnimationFrame(tick);
+}
+function start(d){dir=d;if(d>0&&t>=total())t=0;if(!run){run=true;last=performance.now();requestAnimationFrame(tick);}show();}
+$('go').onclick=()=>start(1);
+$('back').onclick=()=>start(-1);
+$('pause').onclick=()=>{run=false;show();};
+$('reset').onclick=load;
+$('cond').onclick=()=>{waitDone=true;logs.push('Bedingung erfüllt');show();};
+$('lost').onclick=()=>{lostLink=!lostLink;
+ if(lostLink)logs.push('Link-Telemetrie weg: Ablauf hält an');
+ else{logs.push('Funk wieder da: Stand wird neu gesendet');pushMon(frames(vals(t).v,true),t);}
+ show();};
+sel.onchange=load;
+load();
+}
+</script>
+</body>
+</html>
