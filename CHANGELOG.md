@@ -4,6 +4,7 @@
 
 - Neues Werkzeug `SCRIPTS/TOOLS/Sequenzer.lua` (Sender: SYS > Werkzeuge > Sequenzer): Liste der Abläufe mit Zustand und Fortschritt, Testlauf mit ENTER oder Antippen, Seite „Einrichtung“ prüft seqcore, Ablaufdatei, CRSF-Modul und Telemetrie
 - Neues Widget `WIDGETS/Sequenzer/main.lua`: Kachel mit Zustand und Fortschritt der Abläufe, im Vollbild Start/Stopp mit ENTER oder Antippen; Austausch mit `seq` über ShmVar 7–16 (Einstellung `shm`)
+- Fehler behoben: `text:gsub(...)` gibt es in EdgeTX nicht (keine String-Methoden), Werkzeug und Mixer-Skript brachen beim Start ab. Jetzt `string.gsub(...)`; Tests und Prüfstand schalten String-Methoden wie am Sender ab
 - Fehler behoben: Ohne Empfänger (keine RQly-Telemetrie) galt sofort „Funk weg“ und kein Ablauf startete. Die Überwachung wird jetzt erst scharf, wenn Telemetrie einmal da war
 - seqcore: `toggle()` zum Starten/Stoppen von Hand, Status meldet `armed`
 - Prüfstand zeigt das Werkzeug auf dem nachgebauten Senderbildschirm (Mixer-Skript pausiert dabei wie am Sender)

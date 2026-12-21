@@ -13,7 +13,7 @@ local core, eng, err, shmBase
 local output = {"SQ1", "SQ2", "SQ3", "SQ4", "SQ5", "SQ6"}
 
 local function fileName(name)
-  name = (name or ""):gsub("[^%w%-]", "_")
+  name = string.gsub(name or "", "[^%w%-]", "_")
   if name == "" then name = "default" end
   return DIR .. name .. ".lua"
 end

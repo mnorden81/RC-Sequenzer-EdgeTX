@@ -25,25 +25,25 @@ local wid = dofile("WIDGETS/Sequenzer/main.lua")
 check("Widget-Name", wid.name == "Sequenzer")
 local w = wid.create({x = 0, y = 0, w = 480, h = 230}, {})
 texts = {}; wid.refresh(w, nil)
-check("ohne seq: Hinweis", screen():find("seq", 1, true), screen())
+check("ohne seq: Hinweis", string.find(screen(), "seq", 1, true), screen())
 for t = 5, 50, 5 do now = t; mix.run() end
 texts = {}; wid.refresh(w, nil)
-check("mit seq: drei Ablaeufe", screen():find("Ablegen", 1, true) and screen():find("Anker werfen", 1, true), screen())
-check("mit seq: bereit", screen():find("bereit", 1, true), screen())
+check("mit seq: drei Ablaeufe", string.find(screen(), "Ablegen", 1, true) and string.find(screen(), "Anker werfen", 1, true), screen())
+check("mit seq: bereit", string.find(screen(), "bereit", 1, true), screen())
 -- Vollbild: Ablauf 2 waehlen und starten
 wid.refresh(w, EVT_VIRTUAL_NEXT)
 wid.refresh(w, EVT_VIRTUAL_ENTER)
 for t = 55, 150, 5 do now = t; mix.run() end
 texts = {}; wid.refresh(w, 0)
-check("Feuerloeschboot laeuft ueber Widget", screen():find("laeuft", 1, true), screen())
+check("Feuerloeschboot laeuft ueber Widget", string.find(screen(), "laeuft", 1, true), screen())
 -- nochmal ENTER stoppt
 wid.refresh(w, EVT_VIRTUAL_ENTER)
 for t = 155, 200, 5 do now = t; mix.run() end
 texts = {}; wid.refresh(w, 0)
-check("Feuerloeschboot gestoppt", not screen():find("laeuft", 1, true), screen())
+check("Feuerloeschboot gestoppt", not string.find(screen(), "laeuft", 1, true), screen())
 -- Mixer haelt an (Werkzeug offen): nach 1 s meldet das Widget das
 now = 400; texts = {}; wid.refresh(w, nil)
-check("seq steht: Hinweis", screen():find("seq laeuft nicht", 1, true), screen())
+check("seq steht: Hinweis", string.find(screen(), "seq laeuft nicht", 1, true), screen())
 
 print(string.format("Widget: %d Pruefungen, %d Fehler", count, fails))
 if fails > 0 then error("Widget-Tests fehlgeschlagen") end

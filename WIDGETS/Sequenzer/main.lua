@@ -11,7 +11,7 @@ local DIR = "/SCRIPTS/SEQ/"
 local STATE = {"bereit", "laeuft", "zurueck", "angehalten", "wartet", "fertig"}
 
 local function fileName(name)
-  name = (name or ""):gsub("[^%w%-]", "_")
+  name = string.gsub(name or "", "[^%w%-]", "_")
   if name == "" then name = "default" end
   return DIR .. name .. ".lua"
 end

@@ -20,7 +20,7 @@ local C = {}
 local function col(r, g, b) if lcd.RGB then return lcd.RGB(r, g, b) end return 0 end
 
 local function fileName(name)
-  name = (name or ""):gsub("[^%w%-]", "_")
+  name = string.gsub(name or "", "[^%w%-]", "_")
   if name == "" then name = "default" end
   return DIR .. name .. ".lua"
 end
@@ -52,7 +52,7 @@ local function init()
     local e2
     cfg, e2 = loadTable(DIR .. "default.lua")
     if type(cfg) == "table" then
-      cfgErr = "Nutze default.lua (" .. cfgFile:sub(#DIR + 1) .. " fehlt oder hat Fehler)"
+      cfgErr = "Nutze default.lua (" .. string.sub(cfgFile, #DIR + 1) .. " fehlt oder hat Fehler)"
       cfgFile = DIR .. "default.lua"
     else
       cfg, cfgErr = nil, "Keine Ablaufdatei: " .. tostring(e1 or e2)

@@ -123,6 +123,7 @@ const sim={t:0,speed:1,running:true,sw:{sa:-1024,sb:-1024,sc:-1024,sd:-1024},ch1
 let saved=null;try{saved=localStorage.getItem('seq-cfg')}catch(e){}
 $('cfg').value=saved||DEFAULT_CFG;
 const HARNESS=`
+getmetatable("").__index = nil  -- wie EdgeTX: keine String-Methoden
 function getTime() return host_time() end
 function getValue(s) return host_value(s) end
 function crossfireTelemetryPush(cmd, p)
@@ -153,7 +154,7 @@ function loadScript(path)
   if not src then return nil end
   local chunk, e = load(src, "@" .. path)
   if not chunk then error(e) end
-  if path:match("seqcore%.lua$") then
+  if string.match(path, "seqcore%.lua$") then
     return function()
       local m = chunk()
       local new = m.new
@@ -169,7 +170,7 @@ function loadScript(path)
   return chunk
 end
 SIM_NEW = {}
-local function esc(s) return (tostring(s):gsub('[%c"\\\\]', function(c) return string.format("\\\\u%04x", c:byte()) end)) end
+local function esc(s) return (string.gsub(tostring(s), '[%c"\\\\]', function(c) return string.format("\\\\u%04x", string.byte(c)) end)) end
 function sim_status()
   local e = SIM_ENG
   if SIM_TOOL_OPEN then e = SIM_TOOL_ENG end
