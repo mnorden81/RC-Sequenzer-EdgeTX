@@ -1,0 +1,36 @@
+RC-Sequenzer fuer EdgeTX (Autor: PiperPilot)
+https://github.com/mnorden81/RC-Sequenzer-EdgeTX
+
+Installation
+1. Sender per USB anstecken, am Sender "USB-Speicher (SD)" waehlen.
+   (Oder die SD-Karte in den PC stecken.)
+2. Den Inhalt dieser ZIP in das Hauptverzeichnis der SD-Karte entpacken.
+   Die Ordner SCRIPTS und WIDGETS gibt es dort schon, die Dateien kommen dazu.
+   Fragt Windows nach dem Ersetzen: "Dateien ersetzen" waehlen.
+   Eigene Ablaeufe (SCRIPTS\SEQ\<Modellname>.lua) und module.lua bleiben erhalten,
+   sie sind nicht in der ZIP.
+3. Laufwerk auswerfen, Sender trennen.
+
+Danach am Sender
+- Werkzeug: SYS-Taste > Werkzeuge > Sequenzer. Dort Ablaeufe anlegen,
+  bearbeiten, testen und speichern (EdgeTX ab 2.11).
+- Betrieb: im Modell unter "Benutzerdefinierte Skripte" (Mixer-Skripte)
+  "seq" eintragen. Erst dann laufen die Ablaeufe ueber die Schalter.
+- Widget (optional): Hauptbildschirm einrichten, Widget "Sequenzer" in eine
+  Kachel legen. Antippen = Vollbild, dort Start/Stopp.
+- Kanaele: im Mischer als Quelle SQ1 bis SQ6 waehlen.
+
+Am PC bearbeiten
+https://mnorden81.github.io/RC-Sequenzer-EdgeTX/editor/ (Chrome oder Edge)
+
+Nicht fuer Ruder oder Fahrmotor verwenden: Bricht das Skript ab, kommen
+von ihm keine Befehle mehr.
+
+Dateien in dieser ZIP
+  SCRIPTS\MIXES\seq.lua          laeuft im Hintergrund
+  SCRIPTS\SEQ\seqcore.lua        Ablauf-Kern
+  SCRIPTS\SEQ\seqfile.lua        Ablaufdateien laden und speichern
+  SCRIPTS\SEQ\seqedit.lua        Editor am Sender
+  SCRIPTS\SEQ\default.lua        Beispiel-Ablaeufe
+  SCRIPTS\TOOLS\Sequenzer.lua    Werkzeug
+  WIDGETS\Sequenzer\main.lua     Widget

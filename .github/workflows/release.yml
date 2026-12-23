@@ -1,0 +1,41 @@
+name: Release
+
+# Neue Version oben im CHANGELOG.md (## vX.Y.Z) auf main -> GitHub-Release mit SD-Karten-ZIP
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Version aus CHANGELOG.md
+        id: v
+        run: |
+          v=$(grep -m1 -oE '^## v[0-9]+\.[0-9]+(\.[0-9]+)?' CHANGELOG.md | sed 's/^## //')
+          echo "version=$v" >> "$GITHUB_OUTPUT"
+          core=$(grep -oE 'M\.VERSION = "[^"]+"' SCRIPTS/SEQ/seqcore.lua | grep -oE '[0-9.]+')
+          if [ "v$core" != "$v" ]; then echo "seqcore.lua ($core) passt nicht zu CHANGELOG ($v)"; exit 1; fi
+      - name: Gibt es das Release schon?
+        id: exists
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view "${{ steps.v.outputs.version }}" >/dev/null 2>&1; then echo "yes=1" >> "$GITHUB_OUTPUT"; fi
+      - name: SD-Karten-ZIP bauen
+        if: steps.exists.outputs.yes != '1'
+        run: python3 sd/build_zip.py RC-Sequenzer-SD-Karte.zip
+      - name: Release anlegen
+        if: steps.exists.outputs.yes != '1'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          v="${{ steps.v.outputs.version }}"
+          awk -v v="$v" '$0 ~ "^## "v {p=1; next} /^## v/ {p=0} p' CHANGELOG.md > notes.md
+          printf '\n**Installation:** RC-Sequenzer-SD-Karte.zip herunterladen und in das Hauptverzeichnis der SD-Karte entpacken (siehe LIESMICH.txt).\n' >> notes.md
+          gh release create "$v" RC-Sequenzer-SD-Karte.zip --title "RC-Sequenzer $v" --notes-file notes.md --target "$GITHUB_SHA"

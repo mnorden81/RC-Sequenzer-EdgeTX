@@ -6,7 +6,17 @@ Ein Schalter startet einen Ablauf aus Schritten. Jeder Schritt schaltet Ausgäng
 
 **Stand:** v0.4.0, Ablauf-Skript, Editor am Sender, Editor am PC, Widget „Sequenzer“ und Prüfstand. Werkzeug, Widget und Editor am Sender laufen auf dem TX16S.
 
-**[Editor am PC öffnen](https://mnorden81.github.io/RC-Sequenzer-EdgeTX/editor/)** (Chrome oder Edge, Sender per USB) Konzept: [docs/konzept.html](docs/konzept.html)
+**[Editor am PC öffnen](https://mnorden81.github.io/RC-Sequenzer-EdgeTX/editor/)** (Chrome oder Edge, Sender per USB)
+
+## Download und Installation
+
+**[RC-Sequenzer-SD-Karte.zip herunterladen](https://github.com/mnorden81/RC-Sequenzer-EdgeTX/releases/latest/download/RC-Sequenzer-SD-Karte.zip)** (neueste Version, [alle Versionen](https://github.com/mnorden81/RC-Sequenzer-EdgeTX/releases))
+
+1. Sender per USB anstecken und am Sender „USB-Speicher (SD)“ wählen, oder die SD-Karte in den PC stecken.
+2. Die ZIP in das **Hauptverzeichnis der SD-Karte** entpacken. Die Ordner `SCRIPTS` und `WIDGETS` gibt es dort schon, die Dateien kommen dazu. Beim Update „Dateien ersetzen“ wählen: Eigene Abläufe und Modulnamen sind nicht in der ZIP und bleiben erhalten.
+3. Am Sender: Werkzeug unter SYS > Werkzeuge > Sequenzer, Mixer-Skript `seq` im Modell eintragen, Widget „Sequenzer“ optional auf den Hauptbildschirm.
+
+Die Ordner im Repo sind genauso aufgebaut wie auf der SD-Karte (`SCRIPTS/…`, `WIDGETS/…`). Wer mag, kopiert sie auch direkt von hier. Konzept: [docs/konzept.html](docs/konzept.html)
 
 ## Bilder
 
@@ -24,9 +34,9 @@ Aufgenommen im Prüfstand. Der Editor ist dort vereinfacht dargestellt, am Sende
 
 [pruefstand/pruefstand.html](pruefstand/pruefstand.html) im Browser öffnen (im lokalen Ordner per Doppelklick). Darin läuft der echte Lua-Code mit nachgebautem Sender, Multiswitch, Soundmodul und CRSF-Monitor. Siehe [pruefstand/README.md](pruefstand/README.md).
 
-## Installation auf dem Sender (Test)
+## Einrichtung am Sender
 
-1. Den Ordner `SCRIPTS` aus dem Repo (oder aus der ZIP-Datei) auf die SD-Karte kopieren. Den Ordner `WIDGETS` ebenso. Danach liegen dort `/SCRIPTS/MIXES/seq.lua`, `/SCRIPTS/SEQ/seqcore.lua`, `seqfile.lua`, `seqedit.lua`, `default.lua`, `/SCRIPTS/TOOLS/Sequenzer.lua` und `/WIDGETS/Sequenzer/main.lua`. Eigene Abläufe stehen in `/SCRIPTS/SEQ/<Modellname>.lua` (Sonderzeichen im Namen werden zu `_`); der Editor legt die Datei selbst an.
+1. Die SD-Karten-ZIP wie oben entpacken. Danach liegen dort `/SCRIPTS/MIXES/seq.lua`, `/SCRIPTS/SEQ/seqcore.lua`, `seqfile.lua`, `seqedit.lua`, `default.lua`, `/SCRIPTS/TOOLS/Sequenzer.lua` und `/WIDGETS/Sequenzer/main.lua`. Eigene Abläufe stehen in `/SCRIPTS/SEQ/<Modellname>.lua` (Sonderzeichen im Namen werden zu `_`); der Editor legt die Datei selbst an.
 2. **Werkzeug mit Editor:** Am Sender SYS-Taste, Seite „Werkzeuge“, „Sequenzer“ öffnen. Siehe „Abläufe am Sender bearbeiten“ unten. Ohne LVGL (EdgeTX vor 2.11, Schwarz-Weiß-Sender) zeigt das Werkzeug nur die Liste mit Testlauf.
 3. **Betrieb:** Im Modell unter „Benutzerdefinierte Skripte“ (Mixer-Skripte) `seq` eintragen. Erst dann laufen die Abläufe im Hintergrund über die Schalter.
 4. **Widget (optional):** Hauptbildschirm einrichten, Widget „Sequenzer“ in eine Kachel legen. Es zeigt die Abläufe mit Zustand und Fortschritt. Antippen öffnet das Vollbild, dort startet und stoppt ENTER oder Antippen einen Ablauf. Das Widget spielt nichts selbst ab, dafür muss `seq` eingetragen sein. Es nutzt die ShmVar 7 bis 16 (`shm` in der Ablaufdatei, `0` = aus).
