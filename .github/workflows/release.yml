@@ -19,7 +19,7 @@ jobs:
         run: |
           v=$(grep -m1 -oE '^## v[0-9]+\.[0-9]+(\.[0-9]+)?' CHANGELOG.md | sed 's/^## //')
           echo "version=$v" >> "$GITHUB_OUTPUT"
-          core=$(grep -oE 'M\.VERSION = "[^"]+"' SCRIPTS/SEQ/seqcore.lua | grep -oE '[0-9.]+')
+          core=$(sed -nE 's/^M\.VERSION = "([^"]+)".*/\1/p' SCRIPTS/SEQ/seqcore.lua)
           if [ "v$core" != "$v" ]; then echo "seqcore.lua ($core) passt nicht zu CHANGELOG ($v)"; exit 1; fi
       - name: Gibt es das Release schon?
         id: exists
