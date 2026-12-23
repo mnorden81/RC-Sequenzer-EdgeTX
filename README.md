@@ -4,7 +4,9 @@ Sequenzer als Lua-Skript für EdgeTX, gedacht für RC-Schiffsmodelle und Funktio
 
 Ein Schalter startet einen Ablauf aus Schritten. Jeder Schritt schaltet Ausgänge an Multiswitch- und Soundmodulen, dimmt, bewegt Servos, löst Sounds aus und wartet danach eine Zeit oder auf eine Bedingung (Schalter, Gas, Telemetrie). Die Befehle gehen als WM-Schaltbefehle (Protokoll von Wilhelm Meier) über CRSF und ELRS direkt an die Module.
 
-**Stand:** v0.3.0, Ablauf-Skript, Werkzeug mit Editor am Sender, Widget „Sequenzer“ und Prüfstand. Werkzeug und Widget laufen auf dem TX16S, der Editor ist noch nicht am Sender getestet. Konzept: [docs/konzept.html](docs/konzept.html)
+**Stand:** v0.4.0, Ablauf-Skript, Editor am Sender, Editor am PC, Widget „Sequenzer“ und Prüfstand. Werkzeug, Widget und Editor am Sender laufen auf dem TX16S.
+
+**[Editor am PC öffnen](https://mnorden81.github.io/RC-Sequenzer-EdgeTX/editor/)** (Chrome oder Edge, Sender per USB) Konzept: [docs/konzept.html](docs/konzept.html)
 
 ## Bilder
 
@@ -49,6 +51,17 @@ Das Werkzeug „Sequenzer“ ist ein Menü wie bei Jeti oder Ethos, für das ger
 
 Beim Speichern bleibt die vorige Datei als `.bak` erhalten. Nach dem Schließen des Werkzeugs lädt `seq` die neue Datei von selbst, das Widget zeigt die neuen Namen.
 
+## Abläufe am PC bearbeiten
+
+[Editor am PC](https://mnorden81.github.io/RC-Sequenzer-EdgeTX/editor/) im Browser öffnen:
+
+1. Sender per USB anstecken, am Sender „USB-Speicher (SD)“ wählen.
+2. In Chrome oder Edge „Sender verbinden“ klicken und das Laufwerk des Senders wählen.
+3. Modell wählen, Abläufe, Schritte, Aktionen und Modulnamen bearbeiten. Alle Schritte stehen als Zeitleiste auf einen Blick, Abläufe lassen sich in andere Modelle kopieren.
+4. „Auf Sender speichern“: Die vorige Datei bleibt als `.bak` erhalten, die neue wird zur Kontrolle wieder eingelesen.
+
+Die Seite liest und schreibt mit demselben Lua-Code wie der Sender (`seqfile.lua`, im Browser über Fengari). Beide Editoren lassen sich also mischen. Ohne Chrome oder Edge gehen „Datei öffnen“ und „Herunterladen“. Die Seite schickt nichts ins Internet.
+
 ## Ablaufdatei
 
 Beispiel mit drei Abläufen: [SCRIPTS/SEQ/default.lua](SCRIPTS/SEQ/default.lua). Aktionen pro Schritt:
@@ -91,7 +104,7 @@ Radiomaster mit Farbdisplay, EdgeTX ab 2.11:
 | `seqfile.lua` | `/SCRIPTS/SEQ/` | Ablaufdatei laden und speichern (Werkzeug, Mixer-Skript, Widget) |
 | Widget `Sequenzer` | `/WIDGETS/Sequenzer/` | Kachel auf dem Hauptbildschirm, Start/Stopp im Vollbild (fertig, v0.2.0) |
 | Abläufe | `/SCRIPTS/SEQ/` | Eine Datei pro Modell |
-| Editor | `editor/` (GitHub Pages) | Abläufe im Browser bearbeiten, Sender per USB als Laufwerk |
+| Editor am PC | `editor/` → `docs/editor/` (GitHub Pages) | Abläufe im Browser bearbeiten, Sender per USB als Laufwerk (v0.4.0) |
 | Prüfstand | `pruefstand/` | Echter Lua-Code im Browser mit simuliertem Sender und Modulen |
 
 ## Hintergrund

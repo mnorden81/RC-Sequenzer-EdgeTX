@@ -17,3 +17,5 @@ jobs:
         run: npm test
       - name: Pruefstand aktuell
         run: python3 pruefstand/build.py --check
+      - name: Editor am PC aktuell
+        run: python3 editor/build.py --check

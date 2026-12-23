@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.4.0 (2026-12-23)
+
+- Editor am PC: `docs/editor/index.html` auf GitHub Pages (Chrome/Edge, Sender per USB als Laufwerk). Liest Modellnamen aus `MODELS/`, Abläufe und Modulnamen aus `SCRIPTS/SEQ/`, Ansagen aus `SOUNDS/`; Zeitleiste aller Schritte, Abläufe in andere Modelle kopieren, Speichern mit `.bak` und Kontrolllesen
+- Der PC-Editor nutzt `seqfile.lua` über Fengari (`editor/bridge.lua`, `editor/seqlib.js`), schreibt also genau wie der Sender
+- Tests für den PC-Editor (`tests/test_editor_pc.js`), CI prüft, ob die Seite aktuell ist
+- Editor am Sender auf dem TX16S getestet
+
 ## v0.3.0 (2026-12-23)
 
 - Editor am Sender im Werkzeug „Sequenzer“ (LVGL-Menü, EdgeTX ab 2.11): Abläufe anlegen, kopieren, verschieben, löschen; Startschalter, Ausschaltverhalten, Wiederholen, Rückwärts/Pause/Abbruch; Schritte mit Zeit, Schalter oder Quellwert und Höchstwartezeit; Aktionen Schalten, Dimmen, Sound, Kanal, Ansage, Vibration, Ablauf starten/stoppen

@@ -53,7 +53,7 @@ check("Werkzeug hat init und run", type(tool.init) == "function" and type(tool.r
 tool.init()
 check("run liefert 0", tool.run(0) == 0)
 check("Liste zeigt Ablegen", string.find(screen(), "Ablegen", 1, true), screen())
-check("Liste zeigt Version", string.find(screen(), "Sequenzer v0.3.0", 1, true), screen())
+check("Liste zeigt Version", string.find(screen(), "Sequenzer v0.4.0", 1, true), screen())
 -- Ablauf 1 von Hand starten
 tool.run(EVT_VIRTUAL_ENTER)
 for t = 5, 100, 5 do now = t; tool.run(0) end

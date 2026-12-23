@@ -14,7 +14,7 @@
 --   "say" Datei, "tone" Hz ms, "haptic", "start"/"stop" Ablauf-Nr
 
 local M = {}
-M.VERSION = "0.3.0"
+M.VERSION = "0.4.0"
 
 local WM_REALM, WM_SET4, WM_SET4M, WM_PROP = 0xA1, 0x07, 0x09, 0x02
 local ORIGIN = 0xEA            -- Absender: Sender (wie Wilhelms Widget)
