@@ -14,7 +14,7 @@
 --   "say" Datei, "tone" Hz ms, "haptic", "start"/"stop" Ablauf-Nr
 
 local M = {}
-M.VERSION = "0.1.0"
+M.VERSION = "0.3.0"
 
 local WM_REALM, WM_SET4, WM_SET4M, WM_PROP = 0xA1, 0x07, 0x09, 0x02
 local ORIGIN = 0xEA            -- Absender: Sender (wie Wilhelms Widget)
@@ -44,7 +44,14 @@ local function test(io, c)
   end
   if c.never then return false end
   if c.always then return true end
+  -- Schalterstellung aus dem Editor ({sw = "SA↓"}, Index von seqfile.resolve)
+  if c.sw then
+    if c.swIdx and io.getSwitch then return io.getSwitch(c.swIdx) == true end
+    return false
+  end
+  if c.src == nil then return false end
   local v = io.getValue(c.src) or 0
+  if c.pct then v = v * 100 / 1024 end
   local op, val = c.op or ">", c.val or 0
   if op == ">" then return v > val
   elseif op == "<" then return v < val
@@ -55,6 +62,15 @@ local function test(io, c)
   return false
 end
 M.test = test
+
+-- Alle Quellen einer Bedingung (fuer die Funkueberwachung)
+local function sources(c, r)
+  r = r or {}
+  if c == nil then return r end
+  for _, x in ipairs(c.all or c.any or {}) do sources(x, r) end
+  if c.src then r[#r + 1] = c.src end
+  return r
+end
 
 -- Schluessel der Ausgaenge
 local function key(a)
@@ -188,6 +204,18 @@ function M:back(S, now)
   self:enterBack(S, S.step, now)
 end
 
+-- Ablauf von Hand starten oder beenden (Werkzeug, Pruefstand)
+function M:toggle(i, now)
+  local S = self.seqs[i]
+  if not S then return end
+  if S.state == "run" or S.state == "stopped" then
+    self:finish(S, "off")
+  else
+    self:note(S.def.name .. ": von Hand gestartet")
+    self:start(S, now)
+  end
+end
+
 -- Ablauf beenden. mode: "hold" (Ausgaenge bleiben), "off" (eigene Ausgaenge aus), "stop" (anhalten)
 function M:finish(S, mode)
   if mode == "stop" then S.state = "stopped"; self:note(S.def.name .. ": angehalten"); return end
@@ -258,8 +286,20 @@ end
 function M:tick(now)
   local io = self.io
   -- Funkausfall: Zeit anhalten, nichts senden, danach alles neu senden
+  -- Die Ueberwachung wird erst scharf, wenn ihre Quellen einmal einen Wert
+  -- geliefert haben. Ohne Empfaenger/Telemetrie (Werkbank) gilt kein Funkausfall.
   local fs = self.cfg.failsafe
-  local lost = fs and test(io, fs) or false
+  if fs and not self.fsArmed then
+    local srcs, seen = sources(fs), true
+    for _, src in ipairs(srcs) do
+      if (io.getValue(src) or 0) == 0 then seen = false end
+    end
+    if seen and #srcs > 0 then
+      self.fsArmed = true
+      self:note("Funkueberwachung aktiv")
+    end
+  end
+  local lost = self.fsArmed and test(io, fs) or false
   if lost then
     if not self.halted then
       self.halted, self.haltAt = true, now
@@ -378,12 +418,51 @@ function M:channels()
   return c(1), c(2), c(3), c(4), c(5), c(6)
 end
 
+-- Austausch mit dem Widget ueber ShmVar (nur Farbsender, 16 Ganzzahlen)
+-- base:     (Anzahl << 24) | (Funk weg << 23) | (Ueberwachung scharf << 22) | Lebenszeichen
+-- base + 1: Befehl vom Widget: (Ablauf-Nr << 8) | laufende Nummer
+-- base + 2 ...: je 15 Bit pro Ablauf, zwei Ablaeufe pro Variable
+--               Zustand (3 Bit) | Schritt (5 Bit) << 3 | Fortschritt 0-100 << 8
+M.SHM_STATE = {"bereit", "laeuft", "zurueck", "angehalten", "wartet", "fertig"}
+function M:packState(i, now)
+  local S = self.seqs[i]
+  if not S then return 0 end
+  local code
+  if S.state == "run" then
+    local st = S.def.steps[S.step]
+    if st and st.wait and S.dir > 0 then code = 4 elseif S.dir > 0 then code = 1 else code = 2 end
+  elseif S.state == "stopped" then code = 3
+  elseif S.step > 0 then code = 5
+  else code = 0 end
+  local prog = 0
+  if S.state == "run" and S.len and S.len > 0 then prog = round(clamp((now - S.t0) / S.len, 0, 1) * 100) end
+  return code | (math.min(S.step, 31) << 3) | (prog << 8)
+end
+
+function M:shm(get, set, base, now)
+  base = base or 7
+  self.hb = ((self.hb or 0) + 1) & 0xFFFF
+  local n = math.min(#self.seqs, 16)
+  set(base, (n << 24) | ((self.halted and 1 or 0) << 23) | ((self.fsArmed and 1 or 0) << 22) | self.hb)
+  local cmd = get(base + 1) or 0
+  if self.lastCmd == nil then
+    self.lastCmd = cmd
+  elseif cmd ~= self.lastCmd then
+    self.lastCmd = cmd
+    self:toggle(cmd >> 8, now)
+  end
+  for i = 1, n, 2 do
+    set(base + 2 + (i - 1) // 2, self:packState(i, now) | (self:packState(i + 1, now) << 16))
+  end
+end
+
 -- Kurzstatus fuer Anzeige/Prüfstand
 function M:status()
   local r = {}
   for i, S in ipairs(self.seqs) do
     r[i] = {name = S.def.name, state = S.state, step = S.step, steps = #S.def.steps, dir = S.dir}
   end
+  r.halted, r.armed = self.halted, self.fsArmed or false
   return r
 end
 

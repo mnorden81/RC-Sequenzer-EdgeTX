@@ -13,6 +13,7 @@ return {
   dest = 0,          -- CRSF-Ziel wie im Widget (ELRS 4: 0)
   refresh = 100,     -- Stand alle 1 s wiederholen (10-ms-Ticks)
   failsafe = {src = "RQly", op = "=", val = 0},  -- kein Link: Ablaeufe halten an
+  shm = 7,             -- ShmVar 7-16 fuer das Widget "Sequenzer" (0 = aus)
 
   seqs = {
     {

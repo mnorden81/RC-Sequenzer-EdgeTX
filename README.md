@@ -4,7 +4,7 @@ Sequenzer als Lua-Skript für EdgeTX, gedacht für RC-Schiffsmodelle und Funktio
 
 Ein Schalter startet einen Ablauf aus Schritten. Jeder Schritt schaltet Ausgänge an Multiswitch- und Soundmodulen, dimmt, bewegt Servos, löst Sounds aus und wartet danach eine Zeit oder auf eine Bedingung (Schalter, Gas, Telemetrie). Die Befehle gehen als WM-Schaltbefehle (Protokoll von Wilhelm Meier) über CRSF und ELRS direkt an die Module.
 
-**Stand:** v0.1.0, Ablauf-Skript und Prüfstand, noch nicht am Sender getestet. Konzept: [docs/konzept.html](docs/konzept.html)
+**Stand:** v0.3.0, Ablauf-Skript, Werkzeug mit Editor am Sender, Widget „Sequenzer“ und Prüfstand. Werkzeug und Widget laufen auf dem TX16S, der Editor ist noch nicht am Sender getestet. Konzept: [docs/konzept.html](docs/konzept.html)
 
 ## Prüfstand (im Browser)
 
@@ -12,13 +12,30 @@ Ein Schalter startet einen Ablauf aus Schritten. Jeder Schritt schaltet Ausgäng
 
 ## Installation auf dem Sender (Test)
 
-1. `SCRIPTS/MIXES/seq.lua` nach `/SCRIPTS/MIXES/` auf die SD-Karte kopieren.
-2. `SCRIPTS/SEQ/seqcore.lua` und `SCRIPTS/SEQ/default.lua` nach `/SCRIPTS/SEQ/` kopieren. Eigene Abläufe als `/SCRIPTS/SEQ/<Modellname>.lua` (Sonderzeichen im Namen werden zu `_`).
-3. Im Modell unter „Benutzerdefinierte Skripte“ (Mixer-Skripte) `seq` eintragen.
-4. Kanäle: im Mischer als Quelle `SQ1` bis `SQ6` wählen.
-5. Am Multiswitch die Ausgänge über eine MKan-Gruppe auf die Sequenzer-Adresse legen (im Beispiel 8), am Soundmodul die Sound-Adresse (im Beispiel 9).
+1. Den Ordner `SCRIPTS` aus dem Repo (oder aus der ZIP-Datei) auf die SD-Karte kopieren. Den Ordner `WIDGETS` ebenso. Danach liegen dort `/SCRIPTS/MIXES/seq.lua`, `/SCRIPTS/SEQ/seqcore.lua`, `seqfile.lua`, `seqedit.lua`, `default.lua`, `/SCRIPTS/TOOLS/Sequenzer.lua` und `/WIDGETS/Sequenzer/main.lua`. Eigene Abläufe stehen in `/SCRIPTS/SEQ/<Modellname>.lua` (Sonderzeichen im Namen werden zu `_`); der Editor legt die Datei selbst an.
+2. **Werkzeug mit Editor:** Am Sender SYS-Taste, Seite „Werkzeuge“, „Sequenzer“ öffnen. Siehe „Abläufe am Sender bearbeiten“ unten. Ohne LVGL (EdgeTX vor 2.11, Schwarz-Weiß-Sender) zeigt das Werkzeug nur die Liste mit Testlauf.
+3. **Betrieb:** Im Modell unter „Benutzerdefinierte Skripte“ (Mixer-Skripte) `seq` eintragen. Erst dann laufen die Abläufe im Hintergrund über die Schalter.
+4. **Widget (optional):** Hauptbildschirm einrichten, Widget „Sequenzer“ in eine Kachel legen. Es zeigt die Abläufe mit Zustand und Fortschritt. Antippen öffnet das Vollbild, dort startet und stoppt ENTER oder Antippen einen Ablauf. Das Widget spielt nichts selbst ab, dafür muss `seq` eingetragen sein. Es nutzt die ShmVar 7 bis 16 (`shm` in der Ablaufdatei, `0` = aus).
+5. Kanäle: im Mischer als Quelle `SQ1` bis `SQ6` wählen.
+6. Am Multiswitch die Ausgänge über eine MKan-Gruppe auf die Sequenzer-Adresse legen (im Beispiel 8), am Soundmodul die Sound-Adresse (im Beispiel 9).
+
+Wichtig: Solange ein Werkzeug offen ist, hält EdgeTX alle Mixer-Skripte an. Das Werkzeug spielt die Abläufe dann selbst ab. Nach dem Schließen übernimmt wieder `seq`.
+
+Die Funkausfall-Überwachung (`failsafe`, im Beispiel RQly = 0) wird erst scharf, wenn der Empfänger einmal Telemetrie geliefert hat. Ohne Empfänger laufen die Abläufe also auch auf dem Basteltisch.
 
 Nicht für Ruder oder Fahrmotor verwenden: Bricht das Skript ab, kommen von ihm keine Befehle mehr.
+
+## Abläufe am Sender bearbeiten
+
+Das Werkzeug „Sequenzer“ ist ein Menü wie bei Jeti oder Ethos, für das gerade gewählte Modell:
+
+- **Liste:** alle Abläufe mit Startschalter. „Test“ spielt einen Ablauf ab, „+ Neuer Ablauf“ legt einen an, „Speichern“ schreibt die Datei.
+- **Ablauf:** Name, Startschalter, was beim Ausschalten passiert (zu Ende laufen, stoppen, aus, rückwärts), Wiederholen, Schalter für Rückwärts, Pause und Abbruch, Liste der Schritte.
+- **Schritt:** weiter nach Zeit, nach Schalter oder nach dem Wert einer Quelle (z. B. Gas oder Telemetrie), mit Höchstwartezeit. Darunter die Aktionen des Schritts.
+- **Aktion:** Schalten, Dimmen, Sound, Kanal SQ1–6, Ansage, Vibration, anderen Ablauf starten oder stoppen.
+- **Module und Ausgangsnamen:** Adressen und Ausgänge benennen (z. B. „8 Licht“, „Radar“). Gespeichert in `/SCRIPTS/SEQ/module.lua`, gilt für alle Modelle.
+
+Beim Speichern bleibt die vorige Datei als `.bak` erhalten. Nach dem Schließen des Werkzeugs lädt `seq` die neue Datei von selbst, das Widget zeigt die neuen Namen.
 
 ## Ablaufdatei
 
@@ -58,7 +75,9 @@ Radiomaster mit Farbdisplay, EdgeTX ab 2.11:
 | Teil | Ort auf der SD-Karte | Aufgabe |
 |---|---|---|
 | Ablauf-Skript `seq.lua` + `seqcore.lua` | `/SCRIPTS/MIXES/`, `/SCRIPTS/SEQ/` | Läuft als Mixer-Skript im Hintergrund, schickt WM-Befehle, gibt bis zu 6 Kanäle aus (fertig, v0.1.0) |
-| Werkzeug `SEQ` | `/SCRIPTS/TOOLS/` | Übersicht, Start/Stopp, Geräteliste per CRSF-Ping |
+| Werkzeug `Sequenzer.lua` + `seqedit.lua` | `/SCRIPTS/TOOLS/`, `/SCRIPTS/SEQ/` | Editor am Sender, Testlauf, Einrichtungsprüfung (v0.3.0); später Geräteliste per CRSF-Ping |
+| `seqfile.lua` | `/SCRIPTS/SEQ/` | Ablaufdatei laden und speichern (Werkzeug, Mixer-Skript, Widget) |
+| Widget `Sequenzer` | `/WIDGETS/Sequenzer/` | Kachel auf dem Hauptbildschirm, Start/Stopp im Vollbild (fertig, v0.2.0) |
 | Abläufe | `/SCRIPTS/SEQ/` | Eine Datei pro Modell |
 | Editor | `editor/` (GitHub Pages) | Abläufe im Browser bearbeiten, Sender per USB als Laufwerk |
 | Prüfstand | `pruefstand/` | Echter Lua-Code im Browser mit simuliertem Sender und Modulen |

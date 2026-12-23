@@ -46,6 +46,21 @@ input[type=range]{width:100%}
 .mon .c{color:#7fa7c9}
 .log{font-size:14px;color:var(--mut);height:150px;overflow:auto}
 textarea{width:100%;min-height:420px;font:13.5px/1.45 ui-monospace,Consolas,monospace;background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:6px;padding:8px}
+canvas[hidden],.row[hidden],.scr[hidden],.lv[hidden]{display:none!important}
+.lv{background:#f4f6f8;color:#222;font:15px/1.3 system-ui,sans-serif;aspect-ratio:480/272;border-radius:4px;overflow:auto;position:relative}
+.lv .pg>.ph{display:flex;align-items:center;gap:8px;background:#2a5a8a;color:#fff;padding:6px 8px;position:sticky;top:0;z-index:1}
+.lv .ph b{font-size:16px}.lv .ph small{opacity:.8;margin-left:6px}
+.lv .ph button{background:#fff2;color:#fff;border:0;min-width:34px}
+.lv .kids{display:flex;flex-direction:column;gap:4px;padding:6px 8px}
+.lv .st{display:grid;grid-template-columns:42% 1fr;gap:6px;align-items:center;border-bottom:1px solid #dde3ea;padding:2px 0}
+.lv .bx{display:flex;gap:6px;align-items:center}.lv .bx>*:first-child{flex:1}
+.lv button{font:inherit;text-align:left;padding:5px 8px;border:1px solid #b8c4d0;border-radius:5px;background:#fff;color:#222;cursor:pointer}
+.lv button:disabled{opacity:.45;cursor:default}
+.lv select,.lv input[type=text]{font:inherit;padding:3px;max-width:100%}
+.lv .ne{display:flex;gap:3px;align-items:center}.lv .ne button{padding:2px 7px;text-align:center}.lv .ne span{min-width:64px;text-align:center;font-weight:600}
+.lv .lb{color:#555;font-size:14px}
+.lv .dlg{position:sticky;bottom:0;margin:8px;background:#fff;border:2px solid #2a5a8a;border-radius:8px;padding:8px;box-shadow:0 4px 16px #0004}
+.lv .dlg .bx button{flex:0 0 auto;text-align:center}
 .err{color:var(--red);font-weight:600;white-space:pre-wrap}
 .note{font-size:14px;color:var(--mut)}
 svg{display:block}
@@ -55,7 +70,7 @@ svg{display:block}
 <body>
 <header><div class="wrap">
 <h1>Prüfstand RC-Sequenzer v/*VERSION*/</h1>
-<p>Hier läuft der echte Lua-Code aus dem Repo (seq.lua und seqcore.lua) im Browser, mit einem nachgebauten Sender, einem Multiswitch auf Adresse 8 und einem Soundmodul mit Sound-Adresse 9. Schalte SA, SB oder SC nach unten, um die Beispiel-Abläufe zu starten.</p>
+<p>Hier läuft der echte Lua-Code aus dem Repo (seq.lua, seqcore.lua, das Werkzeug Sequenzer.lua und das Widget Sequenzer) im Browser, mit einem nachgebauten Sender, einem Multiswitch auf Adresse 8 und einem Soundmodul mit Sound-Adresse 9. Schalte SA, SB oder SC nach unten, um die Beispiel-Abläufe zu starten.</p>
 </div></header>
 <main class="wrap">
 <div class="row">
@@ -67,7 +82,11 @@ svg{display:block}
 <div class="grid">
 <section class="card">
 <h2>Sender</h2>
-<div class="radio"><div class="scr" id="scr"></div></div>
+<div class="radio"><div class="scr" id="scr" hidden></div><div class="lv" id="lv" hidden></div><canvas id="tcv" width="480" height="272" aria-label="Senderbildschirm mit Widget Sequenzer" style="width:100%;display:block;border-radius:4px;cursor:pointer"></canvas></div>
+<div class="row"><button id="full">Widget im Vollbild</button><button id="tool">Werkzeug „Sequenzer“ öffnen</button></div>
+<p class="note" id="widnote">Hauptbildschirm mit dem Widget „Sequenzer“. Es zeigt, was das Mixer-Skript seq gerade abspielt. Antippen öffnet das Vollbild, dort startet und stoppt ENTER oder Antippen einen Ablauf.</p>
+<div class="row" id="keys" hidden><button data-k="PREV">▲</button><button data-k="NEXT">▼</button><button data-k="ENTER">ENTER</button><button data-k="PAGE">PAGE</button><button data-k="EXIT">EXIT</button></div>
+<p class="note" id="toolnote" hidden>Werkzeug mit Editor (LVGL-Menü wie am Sender, hier vereinfacht dargestellt): Abläufe anlegen, Schritte und Aktionen einstellen, „Test“ spielt einen Ablauf ab. „Speichern“ schreibt die Ablaufdatei; sie erscheint unten im Textfeld. Solange ein Werkzeug offen ist, pausiert EdgeTX das Mixer-Skript „seq“; nach dem Schließen lädt seq die gespeicherte Datei neu. EXIT geht eine Ebene zurück.</p>
 <h3 style="margin-top:12px">Schalter</h3>
 <div id="sws"></div>
 <div class="sl"><span>Gas (CH1)</span><input type="range" id="ch1" min="-100" max="100" value="-100"><span id="ch1v"></span></div>
@@ -118,8 +137,41 @@ const sim={t:0,speed:1,running:true,sw:{sa:-1024,sb:-1024,sc:-1024,sd:-1024},ch1
 let saved=null;try{saved=localStorage.getItem('seq-cfg')}catch(e){}
 $('cfg').value=saved||DEFAULT_CFG;
 const HARNESS=`
+getmetatable("").__index = nil  -- wie EdgeTX: keine String-Methoden
 function getTime() return host_time() end
-function getValue(s) return host_value(s) end
+SIM_SRC = {"Thr", "RQly", "RxBt"}
+SIM_SRCF = {"ch1", "RQly", "RxBt"}
+function getValue(s)
+  if type(s) == "number" then return host_value(SIM_SRCF[s] or "") end
+  return host_value(s)
+end
+-- Schalter wie EdgeTX: Namen mit Sonderzeichen (\\194\\130 hoch, \\194\\131 runter)
+SIM_SWN = {}
+for _, n in ipairs({"SA", "SB", "SC", "SD"}) do
+  SIM_SWN[#SIM_SWN + 1] = n .. "\\194\\130"; SIM_SWN[#SIM_SWN + 1] = n .. "-"; SIM_SWN[#SIM_SWN + 1] = n .. "\\194\\131"
+end
+function getSwitchIndex(n) for i, x in ipairs(SIM_SWN) do if x == n then return i end end return nil end
+function getSwitchName(i) return SIM_SWN[i] or "---" end
+function getSwitchValue(i)
+  local n = SIM_SWN[i]; if not n then return false end
+  local v = host_value(string.lower(string.sub(n, 1, 2)))
+  local p = (i - 1) % 3
+  if p == 0 then return v < 0 elseif p == 1 then return v == 0 end
+  return v > 0
+end
+function getSourceIndex(n) for i, x in ipairs(SIM_SRC) do if x == n then return i end end return nil end
+function getSourceName(i) return SIM_SRC[i] or "---" end
+-- Dateien: Ablaufdatei des Modells = Textfeld unten, andere im Speicher
+SIM_FS = {}
+io = {
+  open = function(p, m)
+    if m == "r" then local s = SIM_FS[p] or host_file(p); if not s then return nil end return {p = p, pos = 1, s = s} end
+    return {p = p, buf = {}}
+  end,
+  write = function(h, s) h.buf[#h.buf + 1] = s end,
+  read = function(h, n) local r = string.sub(h.s, h.pos, h.pos + n - 1); h.pos = h.pos + n; return r end,
+  close = function(h) if h.buf then local t = table.concat(h.buf); if host_save(h.p, t) then SIM_FS[h.p] = nil else SIM_FS[h.p] = t end end end,
+}
 function crossfireTelemetryPush(cmd, p)
   if cmd == nil then return true end
   local t = {}
@@ -129,20 +181,34 @@ end
 function playFile(f) host_say(f) end
 function playTone(h, ms) host_say("Ton " .. h .. " Hz") end
 function playHaptic() host_say("Vibration") end
+SIM_SHM = {}
+function setShmVar(i, v) SIM_SHM[i] = v end
+function getShmVar(i) return SIM_SHM[i] or 0 end
 model = {getInfo = function() return {name = host_model()} end}
+LCD_W, LCD_H = 480, 272
+BOLD, SMLSIZE, MIDSIZE, RIGHT = 0x100, 0x300, 0x400, 4  -- wie EdgeTX: Schrift = (Flags & 0xF00) >> 8
+EVT_VIRTUAL_PREV, EVT_VIRTUAL_NEXT, EVT_VIRTUAL_ENTER, EVT_VIRTUAL_EXIT = 101, 102, 103, 104
+EVT_VIRTUAL_NEXT_PAGE, EVT_VIRTUAL_PREV_PAGE, EVT_TOUCH_TAP = 105, 106, 107
+lcd = {
+  RGB = function(r, g, b) return (((r >> 3) << 11) | ((g >> 2) << 5) | (b >> 3)) << 16 end,
+  clear = function(c) host_lcd("c", 0, 0, 0, 0, c or 0, "") end,
+  drawText = function(x, y, s, f) host_lcd("t", x, y, 0, 0, f or 0, tostring(s)) end,
+  drawFilledRectangle = function(x, y, w, h, f) host_lcd("r", x, y, w, h, f or 0, "") end,
+}
 function loadScript(path)
-  local src = host_file(path)
+  local src = SIM_FS[path] or host_file(path)
   if not src then return nil end
   local chunk, e = load(src, "@" .. path)
   if not chunk then error(e) end
-  if path:match("seqcore%.lua$") then
+  if string.match(path, "seqcore%.lua$") then
     return function()
       local m = chunk()
       local new = m.new
       m.new = function(c, io)
-        SIM_ENG = new(c, io)
-        SIM_ENG.note = function(self, msg) SIM_NEW[#SIM_NEW + 1] = msg; return m.note(self, msg) end
-        return SIM_ENG
+        local e = new(c, io)
+        e.note = function(self, msg) SIM_NEW[#SIM_NEW + 1] = msg; return m.note(self, msg) end
+        if SIM_IN_TOOL then SIM_TOOL_ENG = e else SIM_ENG = e end
+        return e
       end
       return m
     end
@@ -150,9 +216,10 @@ function loadScript(path)
   return chunk
 end
 SIM_NEW = {}
-local function esc(s) return (tostring(s):gsub('[%c"\\\\]', function(c) return string.format("\\\\u%04x", c:byte()) end)) end
+local function esc(s) return (string.gsub(tostring(s), '[%c"\\\\]', function(c) return string.format("\\\\u%04x", string.byte(c)) end)) end
 function sim_status()
   local e = SIM_ENG
+  if SIM_TOOL_OPEN then e = SIM_TOOL_ENG end
   if not e then return '{"seqs":[],"log":[]}' end
   local parts = {}
   for i, S in ipairs(e.seqs) do
@@ -171,6 +238,87 @@ end
 SIM_MIX = loadScript("/SCRIPTS/MIXES/seq.lua")()
 SIM_MIX.init()
 function sim_tick() return SIM_MIX.run() end
+SIM_WID = loadScript("/WIDGETS/Sequenzer/main.lua")()
+SIM_ZONE = {x = 0, y = 36, w = 480, h = 236}
+SIM_W = SIM_WID.create(SIM_ZONE, {})
+function sim_widget(full, ev, x, y)
+  if full == 1 then SIM_ZONE.x, SIM_ZONE.y, SIM_ZONE.w, SIM_ZONE.h = 0, 0, 480, 272
+  else SIM_ZONE.x, SIM_ZONE.y, SIM_ZONE.w, SIM_ZONE.h = 0, 36, 480, 236 end
+  local e, touch = nil, nil
+  if full == 1 then e = ev end
+  if e == EVT_TOUCH_TAP then touch = {x = x, y = y} end
+  SIM_WID.refresh(SIM_W, e, touch)
+end
+function sim_tool_open()
+  SIM_IN_TOOL = true
+  MOCK = loadScript("/tests/lvgl_mock.lua")()
+  SIM_TOOL = loadScript("/SCRIPTS/TOOLS/Sequenzer.lua")()
+  SIM_TOOL.init()
+  SIM_IN_TOOL = false
+end
+function sim_tool_run(ev, x, y)
+  SIM_IN_TOOL = true
+  local touch = nil
+  if ev == EVT_TOUCH_TAP then touch = {x = x, y = y} end
+  if ev == EVT_VIRTUAL_EXIT then MOCK.back(); ev = 0 end
+  local r = SIM_TOOL.run(ev, touch)
+  SIM_IN_TOOL = false
+  return r
+end
+-- LVGL-Oberflaeche als JSON fuer die Darstellung im Browser
+local function jnode(n)
+  local t = {'"id":' .. n.id, '"type":"' .. n.type .. '"'}
+  local function s(k, v) if v ~= nil then t[#t + 1] = '"' .. k .. '":"' .. esc(v) .. '"' end end
+  s("title", MOCK.text(n, "title")); s("subtitle", MOCK.text(n, "subtitle")); s("text", MOCK.text(n, "text"))
+  if n.type == "textEdit" then s("value", MOCK.text(n, "value") or ""); t[#t + 1] = '"len":' .. (n.length or 32) end
+  if n.get then
+    local v = MOCK.call(n.get)
+    if type(v) == "boolean" then v = v and 1 or 0 end
+    if type(v) == "number" then t[#t + 1] = '"v":' .. string.format("%d", math.floor(v))
+      if n.display then s("shown", MOCK.call(n.display, v)) end
+    elseif v ~= nil then s("fv", v) end
+  end
+  if n.min then t[#t + 1] = '"min":' .. n.min .. ',"max":' .. n.max end
+  if n.active then t[#t + 1] = '"active":' .. tostring(MOCK.call(n.active) and true or false) end
+  local vals = n.values
+  if n.type == "switch" then vals = SIM_SWN end
+  if n.type == "source" then vals = SIM_SRC end
+  if n.type == "file" then vals = {"hallo.wav", "leinen.wav", "anker.wav", "feuer.wav"} end
+  if vals then local q = {}; for i, x in ipairs(vals) do q[i] = '"' .. esc(x) .. '"' end; t[#t + 1] = '"values":[' .. table.concat(q, ",") .. ']' end
+  local c = {}
+  for i, x in ipairs(n.children) do c[i] = jnode(x) end
+  t[#t + 1] = '"children":[' .. table.concat(c, ",") .. ']'
+  return "{" .. table.concat(t, ",") .. "}"
+end
+function sim_ui()
+  if not MOCK then return '{"tree":[]}' end
+  local r = {}
+  for i, n in ipairs(MOCK.root) do r[i] = jnode(n) end
+  local o = '{"ver":' .. MOCK.nextId .. ',"tree":[' .. table.concat(r, ",") .. ']'
+  if MOCK.dialog then o = o .. ',"dialog":{"title":"' .. esc(MOCK.dialog.title or "") .. '","message":"' .. esc(MOCK.dialog.message or "") .. '"}' end
+  if MOCK.msg then o = o .. ',"msg":{"title":"' .. esc(MOCK.msg.title or "") .. '","message":"' .. esc(MOCK.msg.message or "") .. '"}' end
+  if #MOCK.errors > 0 then o = o .. ',"errors":"' .. esc(table.concat(MOCK.errors, "; ")) .. '"' end
+  return o .. "}"
+end
+function sim_ui_call(id, key, num, str)
+  SIM_IN_TOOL = true
+  if key == "yes" or key == "no" then
+    local d = MOCK.dialog; MOCK.dialog = nil
+    local f = d and (key == "yes" and d.confirm or d.cancel)
+    if f then MOCK.call(f) end
+  elseif key == "ok" then MOCK.msg = nil
+  elseif key == "back" then MOCK.back()
+  else
+    local n = MOCK.byId[id]
+    if n and n[key] then
+      local v = num
+      if str ~= "" then v = str end
+      MOCK.call(n[key], v)
+      if key == "set" and n.edited then MOCK.call(n.edited, v) end
+    end
+  end
+  SIM_IN_TOOL = false
+end
 `;
 let L=null;
 function reg(name,fn){lua.lua_pushjsfunction(L,fn);lua.lua_setglobal(L,to_luastring(name));}
@@ -182,6 +330,10 @@ function boot(){
  reg('host_value',l=>{const s=lua.lua_tojsstring(l,1);lua.lua_pushnumber(l,value(s));return 1;});
  reg('host_push',l=>{const hex=lua.lua_tojsstring(l,2);frame(hex);lua.lua_pushboolean(l,1);return 1;});
  reg('host_say',l=>{sim.say.push(stamp()+' '+lua.lua_tojsstring(l,1));return 0;});
+ reg('host_lcd',l=>{lcdOp(lua.lua_tojsstring(l,1),lua.lua_tonumber(l,2),lua.lua_tonumber(l,3),lua.lua_tonumber(l,4),lua.lua_tonumber(l,5),lua.lua_tonumber(l,6),lua.lua_tojsstring(l,7));return 0;});
+ reg('host_save',l=>{const p=lua.lua_tojsstring(l,1);const t=lua.lua_tojsstring(l,2);
+  if(p===CFG_PATH){$('cfg').value=t;try{localStorage.setItem('seq-cfg',t)}catch(e){}sim.log.push(stamp()+' Werkzeug hat '+p+' gespeichert');lua.lua_pushboolean(l,1);}
+  else lua.lua_pushboolean(l,0);return 1;});
  reg('host_model',l=>{lua.lua_pushstring(l,to_luastring(MODEL));return 1;});
  reg('host_file',l=>{const p=lua.lua_tojsstring(l,1);const src=p===CFG_PATH?$('cfg').value:FILES[p];
   if(src==null)lua.lua_pushnil(l);else lua.lua_pushstring(l,to_luastring(src));return 1;});
@@ -191,6 +343,36 @@ function boot(){
  lua.lua_getglobal(L,to_luastring('SIM_ENG'));const ok=!lua.lua_isnil(L,-1);lua.lua_pop(L,1);
  if(!ok)$('cfgerr').textContent='Ablaufdatei konnte nicht geladen werden (Syntaxfehler?). seq.lua läuft dann ohne Abläufe.';
 }
+const cv=$('tcv'),cx=cv.getContext('2d');
+function rgb(f){const c=(f>>>16)&0xFFFF;const r=(c>>11)&31,g=(c>>5)&63,b=c&31;return `rgb(${r*255/31|0},${g*255/63|0},${b*255/31|0})`;}
+function lcdOp(op,x,y,w,h,f,s){
+ if(op==='c'){cx.fillStyle=rgb(f);cx.fillRect(0,0,480,272);return;}
+ if(op==='r'){cx.fillStyle=rgb(f);cx.fillRect(x,y,w,h);return;}
+ // EdgeTX 480er-Schriften (Roboto): STD 16, BOLD 16 fett, XXS 9, XS 13, L 24, XL 32 fett
+ const fi=(f>>>8)&15;const px=[16,16,9,13,24,32,48,40][fi]||16;const bold=fi===1||fi===5;
+ cx.font=(bold?'bold ':'')+px+'px Roboto,Arimo,Arial,sans-serif';
+ cx.fillStyle=rgb(f);cx.textBaseline='top';cx.textAlign=(f&4)?'right':'left';cx.fillText(s,x,y+Math.round(px*0.12));
+}
+function homeBar(){cx.fillStyle='#0b2236';cx.fillRect(0,0,480,36);cx.fillStyle='#e6eef6';cx.font='bold 15px system-ui,sans-serif';cx.textBaseline='top';cx.textAlign='left';cx.fillText('⛴ '+MODEL,10,10);cx.textAlign='right';cx.font='14px system-ui,sans-serif';cx.fillText((sim.t/100).toFixed(0)+' s   RQly '+sim.rq,470,11);}
+const EV={PREV:101,NEXT:102,ENTER:103,EXIT:104,PAGE:105};
+const tool={open:false,full:false,q:[]};
+function setFull(f){tool.full=f;tool.q=[];$('keys').hidden=!(f||tool.open);$('full').textContent=f?'Vollbild verlassen':'Widget im Vollbild';}
+$('full').onclick=()=>{if(tool.open)setTool(false);setFull(!tool.full);};
+function setTool(open){
+ tool.open=open;tool.q=[];if(open)tool.full=false;
+ $('lv').hidden=!open;cv.hidden=open;lvVer=-1;
+ $('keys').hidden=!(open||tool.full);$('toolnote').hidden=!open;$('widnote').hidden=open;$('full').textContent='Widget im Vollbild';
+ $('tool').textContent=open?'Werkzeug schließen':'Werkzeug „Sequenzer“ öffnen';
+ if(!L)return;
+ lua.lua_pushboolean(L,open?1:0);lua.lua_setglobal(L,to_luastring('SIM_TOOL_OPEN'));
+ if(open){lua.lua_getglobal(L,to_luastring('sim_tool_open'));
+  if(lua.lua_pcall(L,0,0,0)!==lua.LUA_OK){$('cfgerr').textContent='Lua-Fehler im Werkzeug: '+luaErr();setTool(false);return;}
+  sim.log.push(stamp()+' Werkzeug geöffnet: Mixer-Skript seq pausiert');}
+ else sim.log.push(stamp()+' Werkzeug geschlossen: Mixer-Skript seq läuft weiter');
+}
+$('tool').onclick=()=>setTool(!tool.open);
+for(const b of $('keys').querySelectorAll('button'))b.onclick=()=>tool.q.push([EV[b.dataset.k],0,0]);
+cv.onclick=e=>{if(!tool.open&&!tool.full){setFull(true);return;}const r=cv.getBoundingClientRect();tool.q.push([107,Math.round((e.clientX-r.left)*480/r.width),Math.round((e.clientY-r.top)*272/r.height)]);};
 function value(s){
  if(s in sim.sw)return sim.sw[s];
  if(s==='ch1')return Math.round(sim.ch1*10.24);
@@ -215,13 +397,96 @@ function apply(addr,v){
  if(addr===9){bits.forEach((x,i)=>{if(x&&!sim.snd[i])sim.sndUntil[i]=sim.t+150;});sim.snd=bits;}
  return 'Schalter Adr '+addr+' = '+bits.map(String).reverse().join('')+' (Ausgang 8…1)';
 }
+let lvVer=-1,lvLast=0,lvBusy=false,lvTitle='';
+const swn=t=>String(t).replace(/\u0082/g,'↑').replace(/\u0083/g,'↓');
+function lvCall(id,key,num,str){
+ lua.lua_getglobal(L,to_luastring('sim_ui_call'));lua.lua_pushinteger(L,id);lua.lua_pushstring(L,to_luastring(key));
+ lua.lua_pushinteger(L,Math.round(num||0));lua.lua_pushstring(L,to_luastring(str||''));
+ if(lua.lua_pcall(L,4,0,0)!==lua.LUA_OK){$('cfgerr').textContent='Lua-Fehler im Editor: '+luaErr();return;}
+ // wie am Sender: Seite wird im naechsten run() neu gebaut
+ lua.lua_getglobal(L,to_luastring('sim_tool_run'));[0,0,0].forEach(v=>lua.lua_pushinteger(L,v));
+ if(lua.lua_pcall(L,3,1,0)!==lua.LUA_OK){$('cfgerr').textContent='Lua-Fehler im Werkzeug: '+luaErr();setTool(false);return;}
+ const r=lua.lua_tonumber(L,-1);lua.lua_pop(L,1);if(r!==0){setTool(false);return;}
+ lvRender(true);
+}
+function lvNode(n){
+ const T=x=>esc(swn(x??''));
+ const kids=()=>n.children.map(lvNode).join('');
+ const dis=n.active===false?' disabled':'';
+ switch(n.type){
+  case 'page':return `<div class="pg"><div class="ph"><button data-id="0" data-k="back" title="Zurück (EXIT)">‹</button><b>${T(n.title)}</b><small>${T(n.subtitle)}</small></div><div class="kids">${kids()}</div></div>`;
+  case 'setting':return `<div class="st"><span>${T(n.title)}</span><div>${kids()}</div></div>`;
+  case 'box':return `<div class="bx">${kids()}</div>`;
+  case 'label':return `<div class="lb">${T(n.text)}</div>`;
+  case 'button':return `<button data-id="${n.id}" data-k="press"${dis}>${T(n.text)}</button>`;
+  case 'toggle':return `<label><input type="checkbox" data-id="${n.id}" data-k="tog"${n.v?' checked':''}> ${n.v?'an':'aus'}</label>`;
+  case 'textEdit':return `<input type="text" data-id="${n.id}" data-k="text" maxlength="${n.len}" value="${T(n.value)}">`;
+  case 'numberEdit':{const sh=n.shown??n.v;return `<div class="ne">`+[-10,-1].map(d=>`<button data-id="${n.id}" data-k="num" data-d="${d}">${d}</button>`).join('')+`<span>${T(sh)}</span>`+[1,10].map(d=>`<button data-id="${n.id}" data-k="num" data-d="${d}">+${d}</button>`).join('')+`</div>`;}
+  case 'choice':case 'switch':case 'source':{
+   const zero=n.type==='choice'?'':`<option value="0"${!n.v?' selected':''}>---</option>`;
+   return `<select data-id="${n.id}" data-k="sel">${zero}${(n.values||[]).map((v,i)=>`<option value="${i+1}"${n.v===i+1?' selected':''}>${T(v)}</option>`).join('')}</select>`;}
+  case 'file':{const cur=n.fv||'';return `<select data-id="${n.id}" data-k="file"><option value="">---</option>${(n.values||[]).map(v=>`<option${v===cur?' selected':''}>${T(v)}</option>`).join('')}${cur&&!(n.values||[]).includes(cur)?`<option selected>${T(cur)}</option>`:''}</select>`;}
+ }
+ return kids();
+}
+function lvRender(force){
+ const box=$('lv');
+ if(!force&&box.contains(document.activeElement)&&/INPUT|SELECT/.test(document.activeElement.tagName))return;
+ if(!force&&sim.t-lvLast<25)return;
+ lvLast=sim.t;
+ lua.lua_getglobal(L,to_luastring('sim_ui'));lua.lua_pcall(L,0,1,0);
+ const u=JSON.parse(lua.lua_tojsstring(L,-1));lua.lua_pop(L,1);
+ let h=u.tree.map(lvNode).join('');
+ const d=u.dialog||u.msg;
+ if(d)h+=`<div class="dlg"><b>${esc(d.title)}</b><p>${esc(d.message)}</p><div class="bx">${u.dialog?'<button data-id="0" data-k="yes">Ja</button><button data-id="0" data-k="no">Nein</button>':'<button data-id="0" data-k="ok">OK</button>'}</div></div>`;
+ if(u.errors)$('cfgerr').textContent='LVGL-Fehler: '+u.errors;
+ const top=box.scrollTop;
+ lvBusy=true;
+ const pt=(u.tree[0]||{}).title||'';
+ if(u.ver!==lvVer){lvVer=u.ver;box.innerHTML=h;box.scrollTop=pt===lvTitle?top:0;lvTitle=pt;}
+ else if(box.innerHTML!==h){box.innerHTML=h;box.scrollTop=top;}
+ lvBusy=false;
+}
+$('lv').addEventListener('click',e=>{
+ const b=e.target.closest('button');if(!b||b.disabled)return;
+ const id=+b.dataset.id,k=b.dataset.k;
+ if(k==='num'){lvNum(id,+b.dataset.d);return;}
+ lvCall(id,k);
+});
+function lvNum(id,d){
+ lua.lua_getglobal(L,to_luastring('sim_ui'));lua.lua_pcall(L,0,1,0);
+ const u=JSON.parse(lua.lua_tojsstring(L,-1));lua.lua_pop(L,1);
+ let n=null;const f=a=>a.forEach(x=>{if(x.id===id)n=x;f(x.children);});f(u.tree);
+ if(!n)return;lvCall(id,'set',Math.max(n.min,Math.min(n.max,n.v+d)));
+}
+$('lv').addEventListener('change',e=>{
+ if(lvBusy)return;
+ const t=e.target,id=+t.dataset.id,k=t.dataset.k;
+ if(k==='tog')lvCall(id,'set',t.checked?1:0);
+ else if(k==='text')lvCall(id,'set',0,t.value);
+ else if(k==='sel')lvCall(id,'set',+t.value);
+ else if(k==='file'&&t.value)lvCall(id,'set',0,t.value);
+});
 function tick(){
  if(!sim.running||!L)return;
  sim.t+=5*sim.speed;
+ if(tool.open){
+  const ev=tool.q.shift()||[0,0,0];
+  lua.lua_getglobal(L,to_luastring('sim_tool_run'));ev.forEach(v=>lua.lua_pushinteger(L,v));
+  if(lua.lua_pcall(L,3,1,0)!==lua.LUA_OK){$('cfgerr').textContent='Lua-Fehler im Werkzeug: '+luaErr();setTool(false);return;}
+  const r=lua.lua_tonumber(L,-1);lua.lua_pop(L,1);
+  if(r!==0)setTool(false);else lvRender(false);
+ } else {
  lua.lua_getglobal(L,to_luastring('sim_tick'));
  if(lua.lua_pcall(L,0,6,0)!==lua.LUA_OK){$('cfgerr').textContent='Lua-Fehler: '+luaErr();sim.running=false;return;}
  for(let i=0;i<6;i++)sim.ch[i]=lua.lua_tonumber(L,-6+i);
  lua.lua_pop(L,6);
+ let ev=[0,0,0];
+ if(tool.full){ev=tool.q.shift()||[0,0,0];if(ev[0]===EV.EXIT){setFull(false);ev=[0,0,0];}}
+ if(!tool.full)homeBar();
+ lua.lua_getglobal(L,to_luastring('sim_widget'));lua.lua_pushinteger(L,tool.full?1:0);ev.forEach(v=>lua.lua_pushinteger(L,v));
+ if(lua.lua_pcall(L,4,0,0)!==lua.LUA_OK){$('cfgerr').textContent='Lua-Fehler im Widget: '+luaErr();sim.running=false;return;}
+ }
  lua.lua_getglobal(L,to_luastring('sim_status'));lua.lua_pcall(L,0,1,0);
  const st=JSON.parse(lua.lua_tojsstring(L,-1));lua.lua_pop(L,1);
  sim.status=st;
@@ -257,8 +522,8 @@ $('rx').oninput=e=>{sim.rx=+e.target.value/10;sliders();};
 $('lost').onclick=()=>{sim.rq=sim.rq===0?100:0;$('rq').value=sim.rq;sliders();};
 $('run').onclick=()=>{sim.running=!sim.running;$('run').textContent=sim.running?'Läuft':'Angehalten';$('run').classList.toggle('on',sim.running);};
 $('spd').onclick=()=>{sim.speed=sim.speed===1?4:1;$('spd').textContent='Tempo '+sim.speed+'×';};
-$('rst').onclick=()=>{sim.t=0;sim.log=[];sim.say=[];boot();render();};
-$('apply').onclick=()=>{try{localStorage.setItem('seq-cfg',$('cfg').value)}catch(e){}sim.t=0;sim.log=[];sim.say=[];boot();render();};
+$('rst').onclick=()=>{sim.t=0;sim.log=[];sim.say=[];setTool(false);setFull(false);boot();render();};
+$('apply').onclick=()=>{setTool(false);try{localStorage.setItem('seq-cfg',$('cfg').value)}catch(e){}sim.t=0;sim.log=[];sim.say=[];boot();render();};
 $('reset').onclick=()=>{$('cfg').value=DEFAULT_CFG;try{localStorage.removeItem('seq-cfg')}catch(e){}boot();render();};
 $('copy').onclick=async()=>{try{await navigator.clipboard.writeText($('cfg').value);$('copy').textContent='Kopiert';}catch(e){$('copy').textContent='Kopieren ging nicht';}setTimeout(()=>$('copy').textContent='Kopieren',1500);};
 swUI();sliders();boot();render();
