@@ -6,6 +6,7 @@
 - Der PC-Editor nutzt `seqfile.lua` über Fengari (`editor/bridge.lua`, `editor/seqlib.js`), schreibt also genau wie der Sender
 - Tests für den PC-Editor (`tests/test_editor_pc.js`), CI prüft, ob die Seite aktuell ist
 - Editor am Sender auf dem TX16S getestet
+- Download: Jede neue Version erzeugt automatisch ein GitHub-Release mit `RC-Sequenzer-SD-Karte.zip` (nur entpacken auf die SD-Karte, LIESMICH.txt dabei)
 
 ## v0.3.0 (2026-12-23)
 
