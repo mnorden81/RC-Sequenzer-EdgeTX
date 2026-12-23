@@ -6,6 +6,18 @@ Ein Schalter startet einen Ablauf aus Schritten. Jeder Schritt schaltet Ausgäng
 
 **Stand:** v0.3.0, Ablauf-Skript, Werkzeug mit Editor am Sender, Widget „Sequenzer“ und Prüfstand. Werkzeug und Widget laufen auf dem TX16S, der Editor ist noch nicht am Sender getestet. Konzept: [docs/konzept.html](docs/konzept.html)
 
+## Bilder
+
+| Widget auf dem Hauptbildschirm | Widget im Vollbild |
+|---|---|
+| ![Widget](docs/bilder/1-widget.jpg) | ![Widget Vollbild](docs/bilder/2-widget-vollbild.jpg) |
+
+| Editor: Liste | Ablauf | Schritt | Aktion |
+|---|---|---|---|
+| ![Liste](docs/bilder/3-editor-liste.jpg) | ![Ablauf](docs/bilder/4-editor-ablauf.jpg) | ![Schritt](docs/bilder/5-editor-schritt.jpg) | ![Aktion](docs/bilder/6-editor-aktion.jpg) |
+
+Aufgenommen im Prüfstand. Der Editor ist dort vereinfacht dargestellt, am Sender sieht er im EdgeTX-Stil aus.
+
 ## Prüfstand (im Browser)
 
 [pruefstand/pruefstand.html](pruefstand/pruefstand.html) im Browser öffnen (im lokalen Ordner per Doppelklick). Darin läuft der echte Lua-Code mit nachgebautem Sender, Multiswitch, Soundmodul und CRSF-Monitor. Siehe [pruefstand/README.md](pruefstand/README.md).
