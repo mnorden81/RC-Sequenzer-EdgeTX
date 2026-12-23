@@ -413,7 +413,11 @@ function views.act(v)
   }
   if t == "sw" or t == "prop" or t == "snd" then
     rows[#rows + 1] = setting("Modul-Adresse", numEdit(0, 255, function() return a[2] end,
-      function(n) a[2] = n; changed() end, function(n) return n .. " " .. modName(n) end))
+      function(n) a[2] = n; changed() end, function(n)
+        local m = modOf(n)
+        if m and m.name and m.name ~= "" then return n .. " " .. m.name end
+        return tostring(n)
+      end))
     rows[#rows + 1] = setting(t == "snd" and "Sound (Bit)" or "Ausgang", {type = "choice", title = "Ausgang",
       values = outValues(a[2]), get = function() return a[3] end, set = function(i) a[3] = i; changed() end})
   end
