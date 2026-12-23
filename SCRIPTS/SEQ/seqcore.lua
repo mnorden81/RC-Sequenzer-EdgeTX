@@ -14,7 +14,7 @@
 --   "say" Datei, "tone" Hz ms, "haptic", "start"/"stop" Ablauf-Nr
 
 local M = {}
-M.VERSION = "0.2.0"
+M.VERSION = "0.3.0"
 
 local WM_REALM, WM_SET4, WM_SET4M, WM_PROP = 0xA1, 0x07, 0x09, 0x02
 local ORIGIN = 0xEA            -- Absender: Sender (wie Wilhelms Widget)
@@ -44,7 +44,14 @@ local function test(io, c)
   end
   if c.never then return false end
   if c.always then return true end
+  -- Schalterstellung aus dem Editor ({sw = "SA↓"}, Index von seqfile.resolve)
+  if c.sw then
+    if c.swIdx and io.getSwitch then return io.getSwitch(c.swIdx) == true end
+    return false
+  end
+  if c.src == nil then return false end
   local v = io.getValue(c.src) or 0
+  if c.pct then v = v * 100 / 1024 end
   local op, val = c.op or ">", c.val or 0
   if op == ">" then return v > val
   elseif op == "<" then return v < val

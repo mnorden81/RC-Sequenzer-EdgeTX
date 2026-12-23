@@ -1,5 +1,15 @@
 # Changelog
 
+## v0.3.0 (2026-12-23)
+
+- Editor am Sender im Werkzeug „Sequenzer“ (LVGL-Menü, EdgeTX ab 2.11): Abläufe anlegen, kopieren, verschieben, löschen; Startschalter, Ausschaltverhalten, Wiederholen, Rückwärts/Pause/Abbruch; Schritte mit Zeit, Schalter oder Quellwert und Höchstwartezeit; Aktionen Schalten, Dimmen, Sound, Kanal, Ansage, Vibration, Ablauf starten/stoppen
+- Speichern schreibt `/SCRIPTS/SEQ/<Modell>.lua` (vorige Fassung als `.bak`); Modul- und Ausgangsnamen in `/SCRIPTS/SEQ/module.lua`
+- Neue Datei `SCRIPTS/SEQ/seqfile.lua`: Laden, Auflösen von Schalter- und Quellnamen, Schreiben der Ablaufdatei
+- Bedingungen mit Schaltern (`sw = "SD↓"`) und Quellen per Name (`srcName`), Werte in Prozent (`pct`)
+- `seq` lädt die Ablaufdatei nach dem Schließen des Werkzeugs neu, das Widget liest die Namen neu
+- Prüfstand zeigt den Editor (vereinfachte LVGL-Darstellung), gespeicherte Datei erscheint im Textfeld
+- Tests für den Editor mit nachgebauter LVGL-Schnittstelle (prüft auch Parameter und `lvgl.clear()` in Callbacks)
+
 ## v0.2.0 (2026-12-14)
 
 - Neues Werkzeug `SCRIPTS/TOOLS/Sequenzer.lua` (Sender: SYS > Werkzeuge > Sequenzer): Liste der Abläufe mit Zustand und Fortschritt, Testlauf mit ENTER oder Antippen, Seite „Einrichtung“ prüft seqcore, Ablaufdatei, CRSF-Modul und Telemetrie

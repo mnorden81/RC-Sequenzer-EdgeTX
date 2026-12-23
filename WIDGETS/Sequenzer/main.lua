@@ -10,27 +10,24 @@
 local DIR = "/SCRIPTS/SEQ/"
 local STATE = {"bereit", "laeuft", "zurueck", "angehalten", "wartet", "fertig"}
 
-local function fileName(name)
-  name = string.gsub(name or "", "[^%w%-]", "_")
-  if name == "" then name = "default" end
-  return DIR .. name .. ".lua"
-end
-
-local function loadTable(path)
-  local chunk = loadScript(path)
-  if not chunk then return nil end
-  local ok, res = pcall(chunk)
-  if ok and type(res) == "table" then return res end
-  return nil
+local file
+local function lib()
+  if file then return file end
+  local chunk = loadScript(DIR .. "seqfile.lua")
+  if chunk then
+    local ok, res = pcall(chunk)
+    if ok then file = res end
+  end
+  return file
 end
 
 local function col(r, g, b) if lcd.RGB then return lcd.RGB(r, g, b) end return 0 end
 
 local function loadNames(w)
   local info = model.getInfo()
-  local cfg = loadTable(fileName(info and info.name)) or loadTable(DIR .. "default.lua")
+  local cfg = lib() and file.loadModel(info and info.name)
   w.names, w.base = {}, 7
-  if cfg then
+  if type(cfg) == "table" then
     w.base = cfg.shm or 7
     for i, s in ipairs(cfg.seqs or {}) do w.names[i] = s.name or ("Ablauf " .. i) end
   end
@@ -53,8 +50,17 @@ local function read(w)
   local hb = v & 0xFFFF
   local now = getTime()
   if hb ~= w.hb then w.hb, w.hbAt = hb, now end
-  w.alive = w.base > 0 and (now - w.hbAt) < 100 and v ~= 0
-  w.count = (v >> 24) & 0xFF
+  local alive = w.base > 0 and (now - w.hbAt) < 100 and v ~= 0
+  local count = (v >> 24) & 0xFF
+  -- Ablaufdatei kann neu sein (Werkzeug hat gespeichert): Namen neu lesen, wenn
+  -- seq wieder laeuft, das Widget eine Weile nicht gezeichnet wurde (Werkzeug offen)
+  -- oder seq eine andere Anzahl Ablaeufe meldet
+  local gap = w.readAt and (now - w.readAt) > 100
+  w.readAt = now
+  if gap or (alive and not w.alive and w.wasAlive) or (alive and w.count and count ~= w.count) then loadNames(w) end
+  if alive then w.wasAlive = true end
+  w.alive = alive
+  w.count = count
   w.halted = (v >> 23) & 1 == 1
   w.seq = {}
   for i = 1, math.min(#w.names, 16) do

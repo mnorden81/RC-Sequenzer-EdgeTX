@@ -8,6 +8,16 @@
 -- haelt EdgeTX alle Mixer-Skripte an. Im Betrieb laeuft der Sequenzer deshalb
 -- als Mixer-Skript "seq" (Modell > Benutzerdefinierte Skripte).
 
+-- Ab EdgeTX 2.11 (LVGL): Werkzeug mit Editor aus /SCRIPTS/SEQ/seqedit.lua.
+-- Aeltere EdgeTX-Versionen: einfache Anzeige mit Testlauf (unten).
+if lvgl then
+  local chunk = loadScript("/SCRIPTS/SEQ/seqedit.lua")
+  if chunk then
+    local ok, t = pcall(chunk)
+    if ok and type(t) == "table" then return t end
+  end
+end
+
 local DIR = "/SCRIPTS/SEQ/"
 local core, cfg, eng, cfgFile, cfgErr, coreErr
 local sel, top, page, listY = 1, 1, 1, nil      -- page 1 = Ablaeufe, 2 = Einrichtung
@@ -31,7 +41,7 @@ local function fileName(name)
 end
 
 local function loadTable(path)
-  local chunk, e = loadScript(path)
+  local chunk, e = loadScript(path, "tx")
   if not chunk then return nil, e end
   local ok, res = pcall(chunk)
   if not ok then return nil, res end
@@ -64,8 +74,11 @@ local function init()
       return
     end
   end
+  local file = loadTable(DIR .. "seqfile.lua")
+  if type(file) == "table" then file.resolve(cfg, {getSwitchIndex = getSwitchIndex, getSourceIndex = getSourceIndex}) end
   eng = core.new(cfg, {
     getValue = getValue,
+    getSwitch = getSwitchValue,
     ready = function() return crossfireTelemetryPush() == true end,
     push = function(p)
       local ok = crossfireTelemetryPush(0x32, p)
