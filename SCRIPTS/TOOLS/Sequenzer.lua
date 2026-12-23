@@ -10,11 +10,16 @@
 
 local DIR = "/SCRIPTS/SEQ/"
 local core, cfg, eng, cfgFile, cfgErr, coreErr
-local sel, top, page = 1, 1, 1      -- page 1 = Ablaeufe, 2 = Einrichtung
+local sel, top, page, listY = 1, 1, 1, nil      -- page 1 = Ablaeufe, 2 = Einrichtung
 local frames, lastFrame = 0, ""
 local W, H = LCD_W or 480, LCD_H or 272
-local small = H < 300 and SMLSIZE or 0
-local LINE = H < 300 and 22 or 30
+-- Abstaende passend zur Schrift. Achtung: Schriftgroessen in EdgeTX nie addieren,
+-- BOLD + SMLSIZE ergibt MIDSIZE (gross)!
+local SC = H >= 400 and 1.4 or 1      -- 800x480 (TX16S MK3) hat groessere Schriften
+local function px(v) return math.floor(v * SC + 0.5) end
+local HDR, NAMEH, SUBH = px(30), px(22), px(18)
+local ROW = NAMEH + SUBH + px(6)
+local LINE = px(24)
 
 local C = {}
 local function col(r, g, b) if lcd.RGB then return lcd.RGB(r, g, b) end return 0 end
@@ -52,7 +57,7 @@ local function init()
     local e2
     cfg, e2 = loadTable(DIR .. "default.lua")
     if type(cfg) == "table" then
-      cfgErr = "Nutze default.lua (" .. string.sub(cfgFile, #DIR + 1) .. " fehlt oder hat Fehler)"
+      cfgErr = "Beispiel default.lua aktiv. Eigene Ablaeufe: " .. string.sub(cfgFile, #DIR + 1)
       cfgFile = DIR .. "default.lua"
     else
       cfg, cfgErr = nil, "Keine Ablaufdatei: " .. tostring(e1 or e2)
@@ -73,7 +78,7 @@ local function init()
   })
 end
 
-local function txt(x, y, s, f, c) lcd.drawText(x, y, s, (f or 0) + small + (c or C.ink)) end
+local function txt(x, y, s, font, c) lcd.drawText(x, y, s, (font or 0) + (c or C.ink)) end
 
 local function stateText(S)
   if S.state == "run" then
@@ -93,49 +98,52 @@ local function condText(c)
 end
 
 local function drawHeader(title)
-  lcd.drawFilledRectangle(0, 0, W, LINE + 4, C.sea)
-  txt(6, 3, title, BOLD, col(255, 255, 255))
+  lcd.drawFilledRectangle(0, 0, W, HDR, C.sea)
+  txt(6, px(4), title, BOLD, col(255, 255, 255))
   local info = model.getInfo()
   local m = info and info.name or ""
-  lcd.drawText(W - 6, 3, m, RIGHT + small + col(255, 255, 255))
+  lcd.drawText(W - 6, px(6), m, RIGHT + SMLSIZE + col(255, 255, 255))
 end
 
 local function drawList()
   drawHeader("Sequenzer v" .. (core and core.VERSION or "?"))
-  local y = LINE + 10
+  local y = HDR + px(6)
+  listY = nil
   if not eng then
     txt(6, y, coreErr or cfgErr or "Fehler", 0, C.red)
     return
   end
-  if cfgErr then txt(6, y, cfgErr, 0, C.warn); y = y + LINE end
-  local rows = math.floor((H - y - LINE - 6) / (LINE * 2))
+  if cfgErr then txt(6, y, cfgErr, SMLSIZE, C.warn); y = y + SUBH + px(4) end
+  local rows = math.max(1, math.floor((H - y - SUBH - px(6)) / ROW))
+  listY = y
   if sel < top then top = sel elseif sel >= top + rows then top = sel - rows + 1 end
   for i = top, math.min(#eng.seqs, top + rows - 1) do
     local S = eng.seqs[i]
-    if i == sel then lcd.drawFilledRectangle(0, y - 2, W, LINE * 2, col(30, 60, 95)) end
+    if i == sel then lcd.drawFilledRectangle(0, y - px(2), W, ROW - px(2), col(30, 60, 95)) end
     local st, sc = stateText(S)
     txt(6, y, i .. " " .. (S.def.name or ("Ablauf " .. i)), BOLD)
-    lcd.drawText(W - 6, y, st, RIGHT + small + sc)
+    lcd.drawText(W - 6, y, st, RIGHT + sc)
     local step = S.def.steps[S.step]
     local sub = "Start: " .. condText(S.def.start) .. "   " .. #S.def.steps .. " Schritte"
     if S.state == "run" and step then sub = S.step .. "/" .. #S.def.steps .. " " .. (step.name or "") end
-    txt(22, y + LINE - 4, sub, 0, C.mut)
+    txt(24, y + NAMEH, sub, SMLSIZE, C.mut)
     if S.state == "run" and S.len then
       local f = math.min(1, (getTime() - S.t0) / S.len)
-      lcd.drawFilledRectangle(W - 106, y + LINE + 2, 100, 5, col(44, 62, 80))
-      lcd.drawFilledRectangle(W - 106, y + LINE + 2, math.floor(100 * f), 5, C.ok)
+      local bw = px(100)
+      lcd.drawFilledRectangle(W - 6 - bw, y + NAMEH + px(6), bw, px(5), col(44, 62, 80))
+      lcd.drawFilledRectangle(W - 6 - bw, y + NAMEH + px(6), math.floor(bw * f), px(5), C.ok)
     end
-    y = y + LINE * 2
+    y = y + ROW
   end
-  txt(6, H - LINE, "ENTER Test starten/stoppen  PAGE Einrichtung", 0, C.mut)
+  txt(6, H - SUBH - px(4), "ENTER Test starten/stoppen    PAGE Einrichtung", SMLSIZE, C.mut)
 end
 
 local function drawSetup()
   drawHeader("Sequenzer: Einrichtung")
-  local y = LINE + 10
+  local y = HDR + px(8)
   local function line(ok, s)
     txt(6, y, ok and "OK" or "!!", BOLD, ok and C.ok or C.red)
-    txt(40, y, s); y = y + LINE
+    txt(px(44), y, s); y = y + LINE
   end
   line(core ~= nil, "seqcore.lua in /SCRIPTS/SEQ/")
   line(cfg ~= nil, "Ablaufdatei: " .. (cfgFile or "-"))
@@ -144,10 +152,10 @@ local function drawSetup()
   local rq = math.floor(getValue("RQly") or 0)
   line(rq > 0, rq > 0 and ("Telemetrie RQly " .. rq) or "Keine Telemetrie (RQly), Empfaenger an?")
   y = y + 4
-  txt(6, y, "Im Betrieb: Modell > Benutzerdefinierte Skripte >", 0, C.mut); y = y + LINE
-  txt(6, y, "Skript 'seq' eintragen. Kanaele: Quelle SQ1-SQ6.", 0, C.mut); y = y + LINE
-  txt(6, y, "Solange dieses Werkzeug offen ist, pausiert 'seq'.", 0, C.warn); y = y + LINE
-  txt(6, y, "Gesendet: " .. frames .. "  " .. lastFrame, 0, C.mut)
+  txt(6, y, "Im Betrieb: Modell > Benutzerdefinierte Skripte >", SMLSIZE, C.mut); y = y + SUBH + px(2)
+  txt(6, y, "Skript 'seq' eintragen. Kanaele: Quelle SQ1-SQ6.", SMLSIZE, C.mut); y = y + SUBH + px(2)
+  txt(6, y, "Solange dieses Werkzeug offen ist, pausiert 'seq'.", SMLSIZE, C.warn); y = y + SUBH + px(2)
+  txt(6, y, "Gesendet: " .. frames .. "  " .. lastFrame, SMLSIZE, C.mut)
 end
 
 local function run(event, touch)
@@ -160,8 +168,8 @@ local function run(event, touch)
     if event == EVT_VIRTUAL_NEXT and n > 0 then sel = sel % n + 1
     elseif event == EVT_VIRTUAL_PREV and n > 0 then sel = (sel - 2) % n + 1
     elseif event == EVT_VIRTUAL_ENTER and n > 0 then eng:toggle(sel, getTime())
-    elseif event == EVT_TOUCH_TAP and touch and touch.y > LINE + 6 and touch.y < H - LINE then
-      local i = top + math.floor((touch.y - LINE - 8) / (LINE * 2))
+    elseif event == EVT_TOUCH_TAP and touch and listY and touch.y >= listY and touch.y < H - SUBH - px(4) then
+      local i = top + math.floor((touch.y - listY) / ROW)
       if i >= 1 and i <= n then
         if i == sel then eng:toggle(sel, getTime()) else sel = i end
       end

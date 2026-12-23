@@ -79,44 +79,48 @@ end
 
 local function draw(w, full)
   local z, C = w.zone, w.C
-  local small = (z.h < 200 or not full) and SMLSIZE or 0
-  local line = small ~= 0 and 20 or 26
+  -- Schriftgroessen nie addieren: BOLD + SMLSIZE ergibt in EdgeTX MIDSIZE!
+  local sc = (LCD_H or 272) >= 400 and 1.4 or 1
+  local function px(v) return math.floor(v * sc + 0.5) end
+  local small = (z.h < px(150) or z.w < px(240)) and SMLSIZE or 0
+  local line = small ~= 0 and px(18) or px(24)
+  local subH = px(18)
   lcd.drawFilledRectangle(z.x, z.y, z.w, z.h, C.bg)
-  lcd.drawFilledRectangle(z.x, z.y, z.w, line + 2, C.sea)
-  lcd.drawText(z.x + 4, z.y + 2, "Sequenzer", BOLD + small + col(255, 255, 255))
+  lcd.drawFilledRectangle(z.x, z.y, z.w, line + px(4), C.sea)
+  lcd.drawText(z.x + 4, z.y + px(2), "Sequenzer", (small ~= 0 and SMLSIZE or BOLD) + col(255, 255, 255))
   local head = w.halted and "FUNK WEG" or (w.alive and "" or "seq laeuft nicht")
-  lcd.drawText(z.x + z.w - 4, z.y + 2, head, RIGHT + small + (w.halted and C.red or C.warn))
-  local y = z.y + line + 6
+  lcd.drawText(z.x + z.w - 4, z.y + px(4), head, RIGHT + SMLSIZE + (w.halted and C.red or C.warn))
+  local y = z.y + line + px(8)
   if #w.names == 0 then
     lcd.drawText(z.x + 4, y, "Keine Ablaufdatei", small + C.red)
     return
   end
   if not w.alive then
-    lcd.drawText(z.x + 4, y, "Mixer-Skript 'seq' im Modell eintragen", small + C.mut)
-    y = y + line
+    lcd.drawText(z.x + 4, y, "Mixer-Skript 'seq' im Modell eintragen", SMLSIZE + C.mut)
+    y = y + subH + px(4)
   end
-  local rowH = full and line * 2 or line
-  local rows = math.max(1, math.floor((z.y + z.h - y - (full and line or 0)) / rowH))
+  local rowH = full and (line + subH + px(6)) or (line + px(4))
+  local rows = math.max(1, math.floor((z.y + z.h - y - (full and (subH + px(4)) or 0)) / rowH))
   if w.sel < w.top then w.top = w.sel elseif w.sel >= w.top + rows then w.top = w.sel - rows + 1 end
   w.listY, w.rowH = y, rowH
   for i = w.top, math.min(#w.names, w.top + rows - 1) do
     local s = w.seq[i] or {code = 0, step = 0, prog = 0}
-    if full and i == w.sel then lcd.drawFilledRectangle(z.x, y - 2, z.w, rowH, C.selbg) end
-    lcd.drawText(z.x + 4, y, i .. " " .. w.names[i], (full and BOLD or 0) + small + C.ink)
+    if full and i == w.sel then lcd.drawFilledRectangle(z.x, y - px(2), z.w, rowH - px(2), C.selbg) end
+    lcd.drawText(z.x + 4, y, i .. " " .. w.names[i], (full and BOLD or small) + C.ink)
     local st = w.alive and STATE[s.code + 1] or "-"
     lcd.drawText(z.x + z.w - 4, y, st, RIGHT + small + stateColor(w, s.code))
     if w.alive and (s.code == 1 or s.code == 2 or s.code == 4) then
       local bw = math.min(100, math.floor(z.w / 4))
-      local bx, by = z.x + z.w - 4 - bw, y + line + 2
+      local bx, by = z.x + z.w - 4 - bw, y + line + px(6)
       if not full then bx, by = z.x + math.floor(z.w / 2), y + math.floor(line / 2) - 2 end
       lcd.drawFilledRectangle(bx, by, bw, 4, C.bar)
       lcd.drawFilledRectangle(bx, by, math.floor(bw * s.prog / 100), 4, C.ok)
-      if full then lcd.drawText(z.x + 20, y + line - 4, "Schritt " .. s.step, small + C.mut) end
+      if full then lcd.drawText(z.x + px(24), y + line, "Schritt " .. s.step, SMLSIZE + C.mut) end
     end
     y = y + rowH
   end
   if full then
-    lcd.drawText(z.x + 4, z.y + z.h - line, "ENTER oder Antippen: Start/Stopp", small + C.mut)
+    lcd.drawText(z.x + 4, z.y + z.h - subH - px(4), "ENTER oder Antippen: Start/Stopp", SMLSIZE + C.mut)
   end
 end
 
