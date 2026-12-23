@@ -8,6 +8,8 @@
 - Bedingungen mit Schaltern (`sw = "SD↓"`) und Quellen per Name (`srcName`), Werte in Prozent (`pct`)
 - `seq` lädt die Ablaufdatei nach dem Schließen des Werkzeugs neu, das Widget liest die Namen neu
 - Prüfstand zeigt den Editor (vereinfachte LVGL-Darstellung), gespeicherte Datei erscheint im Textfeld
+- Editor: Modul-Adresse ohne Namen zeigt nur die Zahl
+- README mit Bildern von Widget und Editor
 - Tests für den Editor mit nachgebauter LVGL-Schnittstelle (prüft auch Parameter und `lvgl.clear()` in Callbacks)
 
 ## v0.2.0 (2026-12-14)
