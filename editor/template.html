@@ -1,0 +1,488 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Sequenzer-Editor am PC · RC-Sequenzer-EdgeTX</title>
+<style>
+:root{--bg:#f4f6f8;--card:#fff;--ink:#1d2733;--mut:#5b6875;--line:#d9e0e7;--acc:#2a5a8a;--acc2:#e8f0f8;--ok:#2e7d32;--warn:#b26a00;--err:#b3261e}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif}
+header{background:var(--acc);color:#fff;padding:14px 20px}
+header h1{margin:0;font-size:20px}
+header p{margin:4px 0 0;opacity:.85;font-size:14px}
+header a{color:#fff}
+.wrap{max-width:1280px;margin:0 auto;padding:16px}
+.note{background:#fff8e6;border:1px solid #f0d9a0;border-radius:8px;padding:10px 14px;margin-bottom:14px;font-size:14px}
+.note.err{background:#fdecea;border-color:#f3b8b2}
+.bar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px 14px;margin-bottom:14px}
+.bar .grow{flex:1}
+button,select,input{font:inherit}
+button{padding:6px 12px;border:1px solid #b8c4d0;border-radius:6px;background:#fff;color:var(--ink);cursor:pointer}
+button.pri{background:var(--acc);border-color:var(--acc);color:#fff}
+button:disabled{opacity:.5;cursor:default}
+select,input[type=text],input[type=number]{padding:5px 7px;border:1px solid #b8c4d0;border-radius:6px;background:#fff;max-width:100%}
+input[type=number]{width:84px}
+.row input[type=text]{width:100%}
+.pill{display:inline-block;padding:2px 8px;border-radius:99px;font-size:13px;background:var(--acc2);color:var(--acc)}
+.pill.ok{background:#e6f4ea;color:var(--ok)}.pill.warn{background:#fff1dc;color:var(--warn)}
+.grid{display:grid;grid-template-columns:250px minmax(0,1fr) 350px;gap:14px;align-items:start}
+@media(max-width:1050px){.grid{grid-template-columns:1fr}}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px 14px}
+.card h2{margin:0 0 10px;font-size:16px}
+.card h3{margin:14px 0 6px;font-size:14px;color:var(--mut);font-weight:600}
+.seq{display:flex;justify-content:space-between;gap:6px;width:100%;text-align:left;margin-bottom:6px}
+.seq.sel{background:var(--acc2);border-color:var(--acc)}
+.seq small{color:var(--mut)}
+.row{display:grid;grid-template-columns:150px 1fr;gap:8px;align-items:center;padding:4px 0;border-bottom:1px solid #eef1f4}
+.row:last-child{border-bottom:0}
+.tl{border:1px solid var(--line);border-radius:8px;overflow:hidden;background:#fafbfc}
+.tlrow{display:flex;align-items:stretch;min-height:44px;border-bottom:1px solid #eef1f4;cursor:pointer}
+.tlrow:last-child{border-bottom:0}
+.tlrow.sel{background:var(--acc2)}
+.tlrow .n{width:34px;display:flex;align-items:center;justify-content:center;color:var(--mut);font-weight:600}
+.tlrow .lbl{width:210px;padding:4px 6px;display:flex;flex-direction:column;justify-content:center;min-width:0}
+.tlrow .lbl b{font-weight:600;font-size:14px}
+.tlrow .lbl small{color:var(--mut);font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tlrow .tr{flex:1;position:relative}
+.blk{position:absolute;top:8px;bottom:8px;border-radius:5px;background:#9cc3e6;color:#123;font-size:12px;padding:0 6px;display:flex;align-items:center;white-space:nowrap;overflow:hidden}
+.blk.wait{background:repeating-linear-gradient(45deg,#ffd9a8,#ffd9a8 6px,#ffe9cc 6px,#ffe9cc 12px)}
+.axis{display:flex;justify-content:space-between;font-size:11px;color:var(--mut);padding:2px 6px 2px 250px}
+.btns{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+.acts{display:flex;flex-direction:column;gap:6px}
+.act{border:1px solid var(--line);border-radius:8px;padding:8px;background:#fbfcfd}
+.act .top{display:flex;justify-content:space-between;align-items:center;gap:6px;margin-bottom:4px}
+.act .f{display:flex;flex-wrap:wrap;gap:6px;align-items:center;font-size:14px}
+.mods .m{border:1px solid var(--line);border-radius:8px;padding:6px 8px;margin-bottom:6px}
+.mods .m .o{display:grid;grid-template-columns:repeat(2,1fr);gap:4px;margin-top:4px}
+.mods .m input[type=text]{width:100%;font-size:13px;padding:3px 5px}
+pre{background:#16202b;color:#d6e2ee;border-radius:8px;padding:10px 12px;font:12.5px/1.4 ui-monospace,Consolas,monospace;max-height:380px;overflow:auto;white-space:pre}
+.dlg{position:fixed;inset:0;background:#0006;display:none;align-items:center;justify-content:center;z-index:5}
+.dlg.on{display:flex}
+.dlg .box{background:#fff;border-radius:10px;padding:16px 18px;max-width:560px;box-shadow:0 10px 40px #0005}
+.mut{color:var(--mut);font-size:13px}
+footer{color:var(--mut);font-size:13px;text-align:center;padding:16px}
+code{background:#eef1f4;border-radius:4px;padding:0 4px}
+</style>
+</head>
+<body>
+<header>
+<h1>Sequenzer-Editor am PC</h1>
+<p>Abläufe für EdgeTX bearbeiten, Sender per USB als Laufwerk · <a href="https://github.com/mnorden81/RC-Sequenzer-EdgeTX">RC-Sequenzer-EdgeTX</a> v/*VERSION*/</p>
+</header>
+<div class="wrap">
+<div id="msg"></div>
+
+<div class="bar">
+<button id="conn" class="pri">Sender verbinden …</button>
+<span id="connst" class="pill warn">Beispiel</span>
+<label>Modell <select id="model"></select></label>
+<span id="filest"></span>
+<span class="grow"></span>
+<button id="open" title="Eine Ablaufdatei vom PC öffnen">Datei öffnen …</button>
+<button id="dl" title="Ablaufdatei herunterladen">Herunterladen</button>
+<button id="copyTo">In anderes Modell kopieren …</button>
+<button id="save" class="pri">Auf Sender speichern</button>
+<input type="file" id="fileIn" accept=".lua" hidden>
+</div>
+
+<div class="grid">
+<section class="card">
+<h2>Abläufe</h2>
+<div id="seqs"></div>
+<button id="addSeq" style="width:100%">+ Neuer Ablauf</button>
+<div class="btns"><button id="dupSeq">Kopieren</button><button id="upSeq">Nach oben</button><button id="delSeq">Löschen</button></div>
+<h3>Module und Ausgänge</h3>
+<div id="mods" class="mods"></div>
+<button id="addMod" style="width:100%">+ Modul</button>
+<p class="mut">Gespeichert in <code>module.lua</code>, gilt für alle Modelle.</p>
+</section>
+
+<section class="card">
+<h2 id="seqTitle">Ablauf</h2>
+<div id="seqForm"></div>
+<h3>Schritte auf einen Blick</h3>
+<div class="axis" id="axis"></div>
+<div class="tl" id="tl"></div>
+<div class="btns"><button id="addStep">+ Schritt</button><button id="dupStep">Schritt kopieren</button><button id="upStep">Nach oben</button><button id="delStep">Schritt löschen</button></div>
+</section>
+
+<section class="card">
+<h2 id="stepTitle">Schritt</h2>
+<div id="stepForm"></div>
+<h3>Aktionen</h3>
+<div class="acts" id="acts"></div>
+<button id="addAct" style="margin-top:8px;width:100%">+ Aktion</button>
+</section>
+</div>
+
+<section class="card" style="margin-top:14px">
+<h2>Datei <span id="fname" class="mut"></span></h2>
+<p class="mut" style="margin:0 0 8px">So wird die Datei auf der SD-Karte stehen. Der Editor am Sender (SYS &gt; Werkzeuge &gt; Sequenzer) liest und schreibt dieselbe Datei.</p>
+<pre id="out"></pre>
+</section>
+
+<section class="card" style="margin-top:14px">
+<h2>So geht es</h2>
+<ol>
+<li>Sender per USB anstecken und am Sender <b>„USB-Speicher (SD)“</b> wählen.</li>
+<li>Diese Seite in <b>Chrome oder Edge</b> öffnen, „Sender verbinden“ klicken und das Laufwerk des Senders wählen (die oberste Ebene der SD-Karte, dort liegen MODELS, SCRIPTS, SOUNDS). Den Zugriff einmal erlauben.</li>
+<li>Modell wählen, Abläufe bearbeiten, <b>„Auf Sender speichern“</b>. Die alte Datei bleibt als <code>.bak</code> erhalten.</li>
+<li>Laufwerk auswerfen und den Sender trennen. <code>seq</code> und das Widget laden die neuen Abläufe.</li>
+</ol>
+<p class="mut">Ohne Chrome oder Edge: „Datei öffnen“ und „Herunterladen“ nutzen und die Datei von Hand nach <code>/SCRIPTS/SEQ/</code> kopieren. Die Seite schickt nichts ins Internet, alles bleibt auf deinem PC.</p>
+</section>
+</div>
+
+<div class="dlg" id="dlg"><div class="box"><h3 id="dlgT" style="margin-top:0"></h3><div id="dlgB"></div><p style="text-align:right;margin-bottom:0" id="dlgF"><button id="dlgOk" class="pri">OK</button></p></div></div>
+<footer>RC-Sequenzer-EdgeTX · GPL-3.0 · PiperPilot</footer>
+
+<script>/*FENGARI*/</script>
+<script>/*SEQLIB*/</script>
+<script>
+'use strict';
+const SRC_FILES=/*FILES*/;
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const S=window.SeqLib;
+let BR=null;
+try{BR=S.createBridge(fengari,SRC_FILES['seqfile.lua'],SRC_FILES['bridge.lua']);}
+catch(e){$('msg').innerHTML=`<div class="note err">Lua konnte nicht starten: ${esc(e.message)}</div>`;}
+
+const SWITCHES=['SA','SB','SC','SD','SE','SF','SG','SH'];
+const SOURCES=['Thr','Ail','Ele','Rud','S1','S2','6P','LS','RS','RQly','TQly','1RSS','RxBt','Curr','GSpd','Alt'];
+const TYPES=[['sw','Schalten'],['prop','Dimmen (Prozent)'],['snd','Sound'],['ch','Kanal SQ1–6'],['say','Ansage'],['haptic','Vibration'],['start','Ablauf starten'],['stop','Ablauf stoppen']];
+const SKIPFILES=['seqcore.lua','seqfile.lua','seqedit.lua','default.lua','module.lua'];
+
+const st={root:null,models:[],mi:0,si:0,ti:0,modules:[],modDirty:false,sounds:[]};
+const cur=()=>st.models[st.mi];
+const cfg=()=>cur()?.cfg;
+const seq=()=>cfg()?.seqs?.[st.si];
+const step=()=>seq()?.steps?.[st.ti];
+
+// Dateien auf der SD-Karte -------------------------------------------------
+async function dirOf(path,create){
+  let d=st.root;
+  for(const p of path.split('/').filter(Boolean)){d=await d.getDirectoryHandle(p,{create:!!create});}
+  return d;
+}
+async function readText(path){
+  const parts=path.split('/').filter(Boolean),name=parts.pop();
+  try{const d=await dirOf(parts.join('/'));const f=await (await d.getFileHandle(name)).getFile();return await f.text();}
+  catch(e){if(e.name==='NotFoundError'||e.name==='TypeMismatchError')return null;throw e;}
+}
+async function writeText(path,text){
+  const parts=path.split('/').filter(Boolean),name=parts.pop();
+  const d=await dirOf(parts.join('/'),true);
+  const w=await (await d.getFileHandle(name,{create:true})).createWritable();
+  await w.write(new Blob([text],{type:'text/plain'}));await w.close();
+}
+async function list(path){
+  try{const d=await dirOf(path);const out=[];for await(const [n,h] of d.entries())out.push({name:n,kind:h.kind});return out;}
+  catch(e){return [];}
+}
+const bakOf=p=>p.replace(/\.lua$/,'.bak');
+
+// Laden -------------------------------------------------------------------
+function parseOrNull(text,name){
+  try{const c=BR.parse(text,name);c.seqs=c.seqs||[];for(const s of c.seqs){s.steps=s.steps||[];for(const t of s.steps)t.act=t.act||[];}return c;}
+  catch(e){showMsg(`${esc(name)} lässt sich nicht lesen: ${esc(e.message)}`,true);return null;}
+}
+function emptyCfg(){return {dest:0,refresh:100,failsafe:{src:'RQly',op:'=',val:0},shm:7,seqs:[]};}
+function loadDemo(){
+  st.root=null;
+  const c=parseOrNull(SRC_FILES['default.lua'],'default.lua');
+  st.models=[{name:'Beispiel (default.lua)',path:'/SCRIPTS/SEQ/Beispiel.lua',cfg:c,saved:BR.serialize(c,''),exists:true}];
+  st.modules=[{adr:8,name:'Multiswitch',out:[]},{adr:9,name:'Sound',out:[]}];
+  st.mi=0;st.si=0;st.ti=0;
+  $('connst').className='pill warn';$('connst').textContent='Beispiel';
+}
+async function loadCard(){
+  showMsg('');
+  const seqDir=await list('SCRIPTS/SEQ');
+  if(!seqDir.length&&!(await list('MODELS')).length){showMsg('Auf diesem Laufwerk gibt es weder MODELS noch SCRIPTS/SEQ. Bitte die oberste Ebene der SD-Karte wählen.',true);}
+  const models=[];
+  for(const f of (await list('MODELS')).filter(f=>f.kind==='file'&&/\.yml$/i.test(f.name)).sort((a,b)=>a.name.localeCompare(b.name,'de',{numeric:true}))){
+    const t=await readText('MODELS/'+f.name);const n=t&&S.modelNameFromYaml(t);
+    if(n)models.push({name:n,yml:f.name});
+  }
+  const used=new Set();
+  st.models=[];
+  for(const m of models){
+    const path=BR.fileName(m.name);used.add(path.split('/').pop());
+    st.models.push({name:m.name,path,yml:m.yml});
+  }
+  for(const f of seqDir.filter(f=>f.kind==='file'&&/\.lua$/.test(f.name)&&!SKIPFILES.includes(f.name)&&!used.has(f.name)))
+    st.models.push({name:f.name.replace(/\.lua$/,'')+' (Datei ohne Modell)',path:'/SCRIPTS/SEQ/'+f.name});
+  for(const m of st.models){
+    const t=await readText(m.path);m.exists=t!=null;
+    m.cfg=t!=null?parseOrNull(t,m.path.split('/').pop()):null;
+    m.saved=m.cfg?BR.serialize(m.cfg,m.yml?m.name:''):null;
+  }
+  const mt=await readText('SCRIPTS/SEQ/module.lua');
+  st.modules=[];
+  if(mt){const c=parseOrNull(mt,'module.lua');st.modules=(c&&c.modules)||[];}
+  st.modDirty=false;
+  st.sounds=[];
+  for(const lang of (await list('SOUNDS')).filter(x=>x.kind==='directory'))
+    for(const f of await list('SOUNDS/'+lang.name))
+      if(f.kind==='file'&&/\.wav$/i.test(f.name)&&st.sounds.length<2000)st.sounds.push('/SOUNDS/'+lang.name+'/'+f.name);
+  st.sounds.sort();
+  st.mi=Math.max(0,st.models.findIndex(m=>m.cfg));st.si=0;st.ti=0;
+  $('connst').className='pill ok';$('connst').textContent='Sender verbunden';
+  if(!st.models.length){loadDemo();showMsg('Keine Modelle gefunden. Es wird das Beispiel gezeigt.',true);}
+}
+
+// Hilfen ------------------------------------------------------------------
+function showMsg(t,err){$('msg').innerHTML=t?`<div class="note${err?' err':''}">${t}</div>`:'';}
+const isDirty=m=>m&&m.cfg&&BR.serialize(m.cfg,m.yml?m.name:'')!==m.saved;
+const modOf=a=>st.modules.find(m=>Number(m.adr)===Number(a));
+const outName=(a,o)=>(modOf(a)?.out||[])[o-1]||('A'+a+'.'+o);
+const modLabel=a=>a+(modOf(a)?.name?' '+modOf(a).name:'');
+function condText(c){
+  if(!c)return '—';
+  if(c.sw)return S.swLabel(c.sw);
+  if(c.all)return c.all.map(condText).join(' und ');
+  if(c.any)return c.any.map(condText).join(' oder ');
+  const l=S.legacySwitch(c);if(l)return S.swLabel(l);
+  return (c.srcName||c.src)+' '+c.op+' '+c.val+(c.pct?' %':'');
+}
+function actText(a){
+  switch(a[0]){
+    case 'sw':return outName(a[1],a[2])+(a[3]?' an':' aus');
+    case 'prop':return outName(a[1],a[2])+' '+a[3]+' %'+(a[4]?' Rampe':'');
+    case 'snd':return 'Sound '+outName(a[1],a[2])+' '+a[3]+' s';
+    case 'ch':return 'SQ'+a[1]+' '+a[2]+(a[3]?' Rampe':'');
+    case 'say':return 'Ansage '+String(a[1]||'').split('/').pop();
+    case 'haptic':return 'Vibration';
+    case 'start':return 'Starte '+(cfg().seqs[a[1]-1]?.name||a[1]);
+    case 'stop':return 'Stoppe '+(cfg().seqs[a[1]-1]?.name||a[1]);}
+  return String(a[0]);
+}
+function swValue(c){if(!c)return '';return c.sw||S.legacySwitch(c)||'__custom';}
+function swSelect(c,key){
+  const v=swValue(c);
+  let h=`<select data-sw="${key}"><option value="">—</option>`;
+  for(const s of SWITCHES)for(const p of [S.SW_UP,'-',S.SW_DOWN]){const x=s+p;h+=`<option value="${esc(x)}"${x===v?' selected':''}>${esc(S.swLabel(x))}</option>`;}
+  if(v&&v!=='__custom'&&!SWITCHES.some(s=>v.startsWith(s)))h+=`<option value="${esc(v)}" selected>${esc(S.swLabel(v))}</option>`;
+  if(v==='__custom')h+=`<option value="__custom" selected>${esc(condText(c))} (eigene Bedingung)</option>`;
+  return h+'</select>';
+}
+function sel(opts,val,attr){return `<select ${attr}>`+opts.map(([v,l])=>`<option value="${esc(v)}"${String(v)===String(val)?' selected':''}>${esc(l)}</option>`).join('')+'</select>';}
+function stepDur(s){return s.t!=null?Number(s.t):(s.tmax?Math.min(Number(s.tmax),4):3);}
+
+// Anzeige -----------------------------------------------------------------
+function renderBar(){
+  $('model').innerHTML=st.models.map((m,i)=>`<option value="${i}"${i===st.mi?' selected':''}>${esc(m.name)}${isDirty(m)?' *':''}</option>`).join('');
+  const m=cur();
+  $('fname').textContent=m?m.path:'';
+  let s='';
+  if(!m)s='';
+  else if(!m.cfg)s='<span class="pill">noch keine Ablaufdatei</span> <button id="mkNew">Leer anlegen</button> <button id="mkDemo">Aus Beispiel anlegen</button>';
+  else if(isDirty(m)||(st.modDirty&&st.root))s='<span class="pill warn">geändert, nicht gespeichert</span>';
+  else s=st.root?'<span class="pill ok">wie auf dem Sender</span>':'';
+  $('filest').innerHTML=s;
+  $('save').disabled=!st.root||!m?.cfg;
+  $('dl').disabled=!m?.cfg;$('copyTo').disabled=!seq()||st.models.length<2;
+}
+function renderSeqs(){
+  const c=cfg();
+  $('seqs').innerHTML=c?(c.seqs.map((s,i)=>`<button class="seq${i===st.si?' sel':''}" data-seq="${i}"><span>${i+1} ${esc(s.name||'Ablauf')}</span><small>${esc(s.start?condText(s.start):'von Hand')}</small></button>`).join('')||'<p class="mut">Noch keine Abläufe.</p>'):'<p class="mut">Erst eine Ablaufdatei anlegen.</p>';
+  for(const id of ['addSeq','dupSeq','upSeq','delSeq'])$(id).disabled=!c||(id!=='addSeq'&&!seq());
+  $('mods').innerHTML=st.modules.map((m,i)=>`<div class="m"><div style="display:flex;gap:6px;align-items:center"><input type="number" min="0" max="255" value="${esc(m.adr)}" data-mod="${i}" data-mk="adr" style="width:66px"><input type="text" value="${esc(m.name||'')}" placeholder="Name" data-mod="${i}" data-mk="name" maxlength="16"><button data-moddel="${i}" title="Modul entfernen">✕</button></div><div class="o">${Array.from({length:8},(_,k)=>`<input type="text" placeholder="Ausgang ${k+1}" value="${esc((m.out||[])[k]||'')}" data-mod="${i}" data-mk="out" data-o="${k}" maxlength="16">`).join('')}</div></div>`).join('')||'<p class="mut">Noch keine Namen. Ohne Namen heißen Ausgänge z. B. „A8.1“.</p>';
+}
+function renderSeq(){
+  const s=seq();
+  if(!s){$('seqTitle').textContent='Ablauf';$('seqForm').innerHTML='';$('tl').innerHTML='';$('axis').innerHTML='';for(const id of ['addStep','dupStep','upStep','delStep'])$(id).disabled=true;return;}
+  for(const id of ['addStep','dupStep','upStep','delStep'])$(id).disabled=false;
+  $('seqTitle').textContent=s.name||'Ablauf';
+  $('seqForm').innerHTML=
+   `<div class="row"><span>Name</span><input type="text" id="sName" value="${esc(s.name||'')}" maxlength="24"></div>`+
+   `<div class="row"><span>Start mit</span>${swSelect(s.start,'start')}</div>`+
+   `<div class="row"><span>Beim Ausschalten</span>${sel([['finish','zu Ende laufen'],['stop','stoppen'],['off','alles aus'],['reverse','rückwärts']],s.onRelease||'finish','id="sRel"')}</div>`+
+   `<div class="row"><span>Wiederholen</span><span>${sel([[0,'nein'],[-1,'endlos'],...[2,3,4,5,10,20,50,99].map(n=>[n,n+' ×'])],s.loop||0,'id="sLoop"')} ab Schritt <input type="number" id="sFrom" min="1" max="${Math.max(1,s.steps.length)}" value="${s.loopFrom||1}"></span></div>`+
+   `<div class="row"><span>Am Ende</span>${sel([['hold','Ausgänge halten'],['off','Ausgänge aus']],s.atEnd||'hold','id="sEnd"')}</div>`+
+   `<div class="row"><span>Rückwärts mit</span>${swSelect(s.back,'back')}</div>`+
+   `<div class="row"><span>Pause mit</span>${swSelect(s.pause,'pause')}</div>`+
+   `<div class="row"><span>Abbruch mit</span>${swSelect(s.abort,'abort')}</div>`;
+  let tot=0;const starts=s.steps.map(x=>{const a=tot;tot+=stepDur(x);return a;});tot=Math.max(tot,1);
+  $('axis').innerHTML=[0,.25,.5,.75,1].map(f=>`<span>${(tot*f).toFixed(f?1:0)} s</span>`).join('');
+  $('tl').innerHTML=s.steps.map((x,i)=>{
+    const l=starts[i]/tot*100,w=Math.max(stepDur(x)/tot*100,3);
+    const lab=x.t!=null?String(x.t).replace('.',',')+' s':'warten: '+condText(x.wait)+(x.tmax?' (max '+x.tmax+' s)':'');
+    return `<div class="tlrow${i===st.ti?' sel':''}" data-step="${i}"><div class="n">${i+1}</div><div class="lbl"><b>${esc(x.name||'Schritt '+(i+1))}</b><small>${esc(x.act.map(actText).join(', ')||'keine Aktion')}</small></div><div class="tr"><div class="blk${x.t!=null?'':' wait'}" style="left:${l}%;width:${w}%">${esc(lab)}</div></div></div>`;
+  }).join('')||'<p class="mut" style="padding:8px">Noch keine Schritte.</p>';
+}
+function renderStep(){
+  const x=step();
+  if(!x){$('stepTitle').textContent='Schritt';$('stepForm').innerHTML='<p class="mut">Einen Schritt in der Zeitleiste anklicken.</p>';$('acts').innerHTML='';$('addAct').disabled=true;return;}
+  $('addAct').disabled=false;
+  $('stepTitle').textContent='Schritt '+(st.ti+1);
+  const mode=x.t!=null?'t':(x.wait&&(x.wait.sw!=null||S.legacySwitch(x.wait))?'sw':'src');
+  let h=`<div class="row"><span>Bezeichnung</span><input type="text" id="tName" value="${esc(x.name||'')}" maxlength="24"></div>`+
+   `<div class="row"><span>Weiter nach</span>${sel([['t','Zeit'],['sw','Schalter'],['src','Wert einer Quelle']],mode,'id="tMode"')}</div>`;
+  if(mode==='t')h+=`<div class="row"><span>Dauer</span><span><input type="number" id="tDur" min="0.1" max="600" step="0.1" value="${x.t}"> s</span></div>`;
+  else if(mode==='sw')h+=`<div class="row"><span>Warten auf</span>${swSelect(x.wait,'wait')}</div>`;
+  else{
+    const w=x.wait||{};
+    h+=`<div class="row"><span>Quelle</span><span><input type="text" id="wSrc" list="srcList" value="${esc(w.srcName||w.src||'')}" style="width:110px"> ${sel([['>','größer'],['<','kleiner'],['=','gleich']],w.op||'>','id="wOp"')}</span></div>`+
+       `<div class="row"><span>Wert</span><span><input type="number" id="wVal" step="0.1" value="${w.val??0}"> <label><input type="checkbox" id="wPct"${w.pct?' checked':''}> in %</label></span></div>`;
+  }
+  if(mode!=='t')h+=`<div class="row"><span>Höchstens warten</span><span><input type="number" id="tMax" min="0" max="600" value="${x.tmax||0}"> s (0 = ohne)</span></div>`;
+  h+=`<datalist id="srcList">${SOURCES.map(s=>`<option value="${s}">`).join('')}</datalist>`;
+  $('stepForm').innerHTML=h;
+  $('acts').innerHTML=x.act.map((a,i)=>actForm(a,i)).join('')||'<p class="mut">Keine Aktion in diesem Schritt.</p>';
+}
+function actForm(a,i){
+  const adrs=[...new Set([...st.modules.map(m=>Number(m.adr)),Number(a[1])])].filter(n=>!isNaN(n)).sort((p,q)=>p-q);
+  const adrSel=adr=>`<input type="number" min="0" max="255" value="${adr}" data-a="${i}" data-k="1" list="adrList" title="Modul-Adresse" style="width:70px"><datalist id="adrList">${st.modules.map(m=>`<option value="${m.adr}">${esc(m.name||'')}</option>`).join('')}</datalist> <span class="mut">${esc(modOf(adr)?.name||'')}</span>`;
+  const outSel=(adr,o)=>sel(Array.from({length:8},(_,k)=>[k+1,(k+1)+' '+outName(adr,k+1)]),o,`data-a="${i}" data-k="2"`);
+  let f='';
+  switch(a[0]){
+    case 'sw':f=`${adrSel(a[1])} ${outSel(a[1],a[2])} ${sel([[1,'an'],[0,'aus']],a[3]?1:0,`data-a="${i}" data-k="3"`)}`;break;
+    case 'prop':f=`${adrSel(a[1])} ${outSel(a[1],a[2])} <input type="number" min="0" max="100" value="${a[3]}" data-a="${i}" data-k="3"> % <label><input type="checkbox" ${a[4]?'checked':''} data-a="${i}" data-k="4" data-cb="1"> Rampe über Schrittdauer</label>`;break;
+    case 'snd':f=`${adrSel(a[1])} ${outSel(a[1],a[2])} <input type="number" min="0.1" max="60" step="0.1" value="${a[3]}" data-a="${i}" data-k="3"> s`;break;
+    case 'ch':f=`${sel([1,2,3,4,5,6].map(n=>[n,'SQ'+n]),a[1],`data-a="${i}" data-k="1"`)} <input type="number" min="-100" max="100" value="${a[2]}" data-a="${i}" data-k="2"> <label><input type="checkbox" ${a[3]?'checked':''} data-a="${i}" data-k="3" data-cb="1"> Rampe</label>`;break;
+    case 'say':{const opts=[...new Set([...(a[1]?[a[1]]:[]),...st.sounds])];
+      f=opts.length?sel(opts.map(s=>[s,s.replace('/SOUNDS/','')]),a[1],`data-a="${i}" data-k="1"`):`<input type="text" value="${esc(a[1]||'')}" data-a="${i}" data-k="1" placeholder="/SOUNDS/de/datei.wav" style="width:100%">`;break;}
+    case 'start':case 'stop':f=sel(cfg().seqs.map((s,k)=>[k+1,(k+1)+' '+(s.name||'Ablauf')]),a[1],`data-a="${i}" data-k="1"`);break;
+  }
+  return `<div class="act"><div class="top">${sel(TYPES,a[0],`data-a="${i}" data-type="1"`)}<button data-actdel="${i}" title="Aktion löschen">✕</button></div><div class="f">${f}</div></div>`;
+}
+function newAct(t){
+  const a=st.modules[0]?Number(st.modules[0].adr):8;
+  return {sw:['sw',a,1,1],prop:['prop',a,1,50,'r'],snd:['snd',a,1,1],ch:['ch',1,0,'r'],say:['say',st.sounds[0]||'/SOUNDS/de/datei.wav'],haptic:['haptic'],start:['start',1],stop:['stop',1]}[t];
+}
+let rendering=false;
+function render(){
+  if(rendering)return;rendering=true;
+  try{renderAll();}finally{rendering=false;}
+}
+function renderAll(){
+  const ae=document.activeElement,keep=ae&&ae.id;
+  renderBar();renderSeqs();renderSeq();renderStep();
+  const m=cur();
+  $('out').textContent=m?.cfg?BR.serialize(m.cfg,m.yml?m.name:''):'-- keine Datei';
+  if(keep&&$(keep)&&$(keep)!==ae){$(keep).focus();}
+}
+function changed(){render();}
+
+// Eingaben ----------------------------------------------------------------
+function condFromSw(v,old){if(!v)return undefined;if(v==='__custom')return old;return {sw:v};}
+document.addEventListener('click',e=>{
+  const t=e.target;
+  const sq=t.closest('[data-seq]');if(sq){st.si=+sq.dataset.seq;st.ti=0;render();return;}
+  const sp=t.closest('[data-step]');if(sp){st.ti=+sp.dataset.step;render();return;}
+  const ad=t.closest('[data-actdel]');if(ad){step().act.splice(+ad.dataset.actdel,1);changed();return;}
+  const md=t.closest('[data-moddel]');if(md){st.modules.splice(+md.dataset.moddel,1);st.modDirty=true;changed();return;}
+  if(t.id==='mkNew'||t.id==='mkDemo'){const m=cur();m.cfg=t.id==='mkNew'?emptyCfg():parseOrNull(SRC_FILES['default.lua'],'default.lua');m.saved='';st.si=0;st.ti=0;changed();return;}
+  const cp=t.closest('[data-copy]');if(cp){const m=st.models[+cp.dataset.copy];m.cfg=m.cfg||emptyCfg();if(m.saved==null)m.saved='';m.cfg.seqs.push(JSON.parse(JSON.stringify(seq())));$('dlgB').innerHTML=`<p>Kopiert. In „${esc(m.name)}“ steht der Ablauf jetzt als Nr. ${m.cfg.seqs.length}. Zum Sichern das Modell wählen und speichern.</p>`;render();return;}
+});
+document.addEventListener('change',e=>{
+  if(rendering)return;
+  const t=e.target,s=seq(),x=step();
+  if(t.dataset.mod!=null){
+    const m=st.modules[+t.dataset.mod],k=t.dataset.mk;
+    if(k==='adr')m.adr=Math.max(0,Math.min(255,parseInt(t.value)||0));
+    else if(k==='name')m.name=t.value;
+    else{m.out=m.out||[];m.out[+t.dataset.o]=t.value;while(m.out.length<8)m.out.push('');}
+    st.modDirty=true;changed();return;
+  }
+  if(t.id==='model'){st.mi=+t.value;st.si=0;st.ti=0;render();return;}
+  if(!s&&!x)return;
+  if(t.id==='sName')s.name=t.value;
+  else if(t.dataset.sw&&t.dataset.sw!=='wait'){const k=t.dataset.sw;s[k]=condFromSw(t.value,s[k]);if(!s[k])delete s[k];}
+  else if(t.id==='sRel'){if(t.value==='finish')delete s.onRelease;else s.onRelease=t.value;}
+  else if(t.id==='sLoop'){const n=+t.value;if(n)s.loop=n;else delete s.loop;}
+  else if(t.id==='sFrom'){const n=parseInt(t.value)||1;if(n>1)s.loopFrom=n;else delete s.loopFrom;}
+  else if(t.id==='sEnd'){if(t.value==='hold')delete s.atEnd;else s.atEnd=t.value;}
+  else if(t.id==='tName'){if(t.value)x.name=t.value;else delete x.name;}
+  else if(t.id==='tMode'){delete x.t;delete x.wait;if(t.value==='t'){x.t=1;delete x.tmax;}else if(t.value==='sw')x.wait={sw:'SD'+S.SW_DOWN};else x.wait={srcName:'Thr',op:'>',val:50,pct:true};}
+  else if(t.id==='tDur')x.t=Math.max(0.1,Math.round((+t.value||1)*10)/10);
+  else if(t.dataset.sw==='wait'){x.wait=condFromSw(t.value,x.wait)||{sw:'SD'+S.SW_DOWN};}
+  else if(t.id==='wSrc'){x.wait.srcName=t.value.trim();delete x.wait.src;}
+  else if(t.id==='wOp')x.wait.op=t.value;
+  else if(t.id==='wVal')x.wait.val=+t.value||0;
+  else if(t.id==='wPct'){if(t.checked)x.wait.pct=true;else delete x.wait.pct;}
+  else if(t.id==='tMax'){const n=+t.value;if(n>0)x.tmax=n;else delete x.tmax;}
+  else if(t.dataset.type)x.act[+t.dataset.a]=newAct(t.value);
+  else if(t.dataset.a!=null){
+    const a=x.act[+t.dataset.a],k=+t.dataset.k;
+    if(t.dataset.cb)a[k]=t.checked?'r':undefined;
+    else a[k]=(t.type==='number'||/^-?\d+(\.\d+)?$/.test(t.value))?+t.value:t.value;
+    while(a.length&&a[a.length-1]===undefined)a.pop();
+  }
+  else return;
+  changed();
+});
+$('addSeq').onclick=()=>{cfg().seqs.push({name:'Neuer Ablauf',steps:[{t:1,act:[]}]});st.si=cfg().seqs.length-1;st.ti=0;changed();};
+$('dupSeq').onclick=()=>{const c=JSON.parse(JSON.stringify(seq()));c.name=(c.name||'Ablauf')+' Kopie';cfg().seqs.splice(st.si+1,0,c);st.si++;changed();};
+$('upSeq').onclick=()=>{if(st.si<1)return;const a=cfg().seqs;[a[st.si-1],a[st.si]]=[a[st.si],a[st.si-1]];st.si--;changed();};
+$('delSeq').onclick=()=>{confirmDlg('Ablauf löschen?',`„${esc(seq().name)}“ wird gelöscht. Erst beim Speichern auf dem Sender wirksam.`,()=>{cfg().seqs.splice(st.si,1);st.si=Math.max(0,st.si-1);st.ti=0;changed();});};
+$('addStep').onclick=()=>{seq().steps.splice(st.ti+1,0,{t:1,act:[]});st.ti=Math.min(st.ti+1,seq().steps.length-1);changed();};
+$('dupStep').onclick=()=>{if(!step())return;seq().steps.splice(st.ti+1,0,JSON.parse(JSON.stringify(step())));st.ti++;changed();};
+$('upStep').onclick=()=>{if(st.ti<1)return;const a=seq().steps;[a[st.ti-1],a[st.ti]]=[a[st.ti],a[st.ti-1]];st.ti--;changed();};
+$('delStep').onclick=()=>{if(!step())return;seq().steps.splice(st.ti,1);st.ti=Math.max(0,st.ti-1);changed();};
+$('addAct').onclick=()=>{step().act.push(newAct('sw'));changed();};
+$('addMod').onclick=()=>{const used=new Set(st.modules.map(m=>Number(m.adr)));let a=8;while(used.has(a))a++;st.modules.push({adr:a,name:'',out:['','','','','','','','']});st.modDirty=true;changed();};
+
+// Dialoge -----------------------------------------------------------------
+function dlg(t,b,foot){$('dlgT').textContent=t;$('dlgB').innerHTML=b;$('dlgF').innerHTML=foot||'<button class="pri" data-close="1">OK</button>';$('dlg').classList.add('on');}
+function confirmDlg(t,b,yes){dlg(t,`<p>${b}</p>`,'<button data-close="1">Abbrechen</button> <button class="pri" id="dlgYes">Ja</button>');$('dlgYes').onclick=()=>{$('dlg').classList.remove('on');yes();};}
+$('dlg').addEventListener('click',e=>{if(e.target.closest('[data-close]'))$('dlg').classList.remove('on');});
+$('copyTo').onclick=()=>{
+  dlg('Ablauf kopieren',`<p>„${esc(seq().name)}“ kopieren nach:</p>`+st.models.map((m,i)=>i===st.mi?'':`<p><button data-copy="${i}">${esc(m.name)}</button></p>`).join(''));
+};
+
+// Verbinden, Speichern, Datei ---------------------------------------------
+$('conn').onclick=async()=>{
+  if(!window.showDirectoryPicker){dlg('Sender verbinden','<p>Dieser Browser kann nicht direkt auf ein Laufwerk schreiben. Bitte die Seite in <b>Chrome oder Edge</b> öffnen. Alternativ: „Datei öffnen“ und „Herunterladen“.</p>');return;}
+  if(st.models.some(isDirty)||st.modDirty){if(!confirm('Ungespeicherte Änderungen gehen verloren. Trotzdem neu verbinden?'))return;}
+  try{st.root=await window.showDirectoryPicker({id:'edgetx-sd',mode:'readwrite'});}
+  catch(e){if(e.name!=='AbortError')dlg('Sender verbinden',`<p>Das Laufwerk konnte nicht geöffnet werden.</p><p class="mut">${esc(e.message)}</p>`);return;}
+  try{await loadCard();}catch(e){showMsg('Fehler beim Lesen der SD-Karte: '+esc(e.message),true);}
+  render();
+};
+$('save').onclick=async()=>{
+  const m=cur();if(!st.root||!m?.cfg)return;
+  try{
+    const old=await readText(m.path);
+    if(old!=null)await writeText(bakOf(m.path),old);
+    m.cfg.stamp=(Number(m.cfg.stamp)||0)+1;
+    const text=BR.serialize(m.cfg,m.yml?m.name:'');
+    await writeText(m.path,text);
+    const back=await readText(m.path);
+    if(back!==text)throw new Error('Die Datei auf der SD-Karte stimmt nach dem Schreiben nicht mit dem Editor überein.');
+    BR.parse(back,m.path);
+    m.saved=text;m.exists=true;
+    let extra='';
+    if(st.modDirty){
+      const mt=BR.modules(st.modules.map(x=>({adr:Number(x.adr),name:x.name||'',out:(x.out||[]).slice(0,8).map(o=>o||'')})));
+      const oldm=await readText('SCRIPTS/SEQ/module.lua');if(oldm!=null)await writeText('SCRIPTS/SEQ/module.bak',oldm);
+      await writeText('SCRIPTS/SEQ/module.lua',mt);st.modDirty=false;extra='<li>Modulnamen in <code>module.lua</code></li>';
+    }
+    dlg('Gespeichert',`<ul><li><code>${esc(m.path)}</code>${old!=null?` (vorige Fassung: <code>${esc(bakOf(m.path).split('/').pop())}</code>)`:''}</li>${extra}</ul><p>Geprüft: Die Datei wurde wieder eingelesen und ist in Ordnung. Jetzt das Laufwerk auswerfen und den Sender trennen.</p>`);
+  }catch(e){dlg('Speichern fehlgeschlagen',`<p>${esc(e.message)}</p><p class="mut">Ist der Sender noch als Laufwerk verbunden?</p>`);}
+  render();
+};
+$('open').onclick=()=>$('fileIn').click();
+$('fileIn').onchange=async e=>{
+  const f=e.target.files[0];if(!f)return;
+  const c=parseOrNull(await f.text(),f.name);if(!c)return;
+  st.root=null;
+  st.models=[{name:f.name,path:'/SCRIPTS/SEQ/'+f.name,cfg:c,saved:BR.serialize(c,''),exists:true}];
+  st.mi=0;st.si=0;st.ti=0;$('connst').className='pill';$('connst').textContent='Datei vom PC';
+  showMsg('Datei geöffnet. Nach dem Bearbeiten „Herunterladen“ und die Datei nach <code>/SCRIPTS/SEQ/</code> auf die SD-Karte kopieren.');
+  e.target.value='';render();
+};
+$('dl').onclick=()=>{
+  const m=cur();if(!m?.cfg)return;
+  const a=document.createElement('a');
+  a.href=URL.createObjectURL(new Blob([BR.serialize(m.cfg,m.yml?m.name:'')],{type:'text/plain'}));
+  a.download=m.path.split('/').pop();a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000);
+};
+window.addEventListener('beforeunload',e=>{if(st.models.some(isDirty)||(st.modDirty&&st.root)){e.preventDefault();e.returnValue='';}});
+if(BR){loadDemo();render();if(!window.showDirectoryPicker)showMsg('Dieser Browser kann nicht direkt auf den Sender schreiben. Bitte Chrome oder Edge nehmen, oder „Datei öffnen“ und „Herunterladen“ nutzen.');}
+</script>
+</body>
+</html>
