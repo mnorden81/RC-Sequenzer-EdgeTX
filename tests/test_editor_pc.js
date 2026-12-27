@@ -10,7 +10,7 @@ function check(name, ok, info) { n++; if (!ok) { bad++; console.error('FEHLER: '
 
 const br = S.createBridge(F, rd('SCRIPTS/SEQ/seqfile.lua'), rd('editor/bridge.lua'));
 const cfg = br.parse(rd('SCRIPTS/SEQ/default.lua'), 'default.lua');
-check('Beispiel hat 3 Ablaeufe', cfg.seqs.length === 3);
+check('Beispiel hat 4 Ablaeufe', cfg.seqs.length === 4);
 check('Aktion bleibt Liste', JSON.stringify(cfg.seqs[0].steps[1].act[1]) === '["prop",8,4,60,"r"]', JSON.stringify(cfg.seqs[0].steps[1].act));
 check('Kommazahl bleibt', cfg.seqs[0].steps[2].act[0][3] === 1.5);
 
@@ -32,6 +32,19 @@ check('Dateiname wie am Sender', br.fileName('Sea Commader') === '/SCRIPTS/SEQ/S
 check('Alte Schalterbedingung', S.legacySwitch({src: 'sa', op: '>', val: 0}) === 'SA' + S.SW_DOWN && S.swLabel('SA' + S.SW_UP) === 'SA↑');
 check('Modellname aus YAML', S.modelNameFromYaml('semver: 2.11\nheader:\n  name: "Sea Commader"\n  bitmap: ""\n') === 'Sea Commader' &&
       S.modelNameFromYaml('header:\r\n  name: Schlepper Hans\r\n') === 'Schlepper Hans');
+// v0.5: Logikschalter, GV, Timer aus der Modelldatei und im Rundweg
+const yml = 'semver: 2.11.2\nheader:\n  name: "Kranschiff"\ngvars:\n   2:\n      name: "Kran"\n      min: 0\nlogicalSw:\n   0:\n      func: FUNC_VPOS\n      def: "I0,0"\n   9:\n      func: FUNC_STICKY\n      def: "SA0,SB0"\n      andsw: "NONE"\nflightModeData:\n   0:\n      name: ""\n';
+const lsm = S.logicalSwitchesFromYaml(yml);
+check('LS aus YAML: L10 Sticky, L01 VPOS', lsm[10] === 'STICKY' && lsm[1] === 'VPOS' && !lsm[2], JSON.stringify(lsm));
+check('GV-Namen aus YAML', S.gvarNamesFromYaml(yml)[3] === 'Kran', JSON.stringify(S.gvarNamesFromYaml(yml)));
+const k = {seqs: [{name: 'Kran', restore: false, steps: [{t: 2, act: [['ls', 10, 1], ['gv', 3, -40, 'r'], ['timer', 2, 'reset'], ['timer', 1, 90]]}]}]};
+const kt = br.serialize(k, 'Kranschiff');
+const kb = br.parse(kt);
+check('Rundweg LS/GV/Timer', JSON.stringify(kb.seqs[0].steps[0].act) === '[["ls",10,1],["gv",3,-40,"r"],["timer",2,"reset"],["timer",1,90]]', JSON.stringify(kb.seqs[0].steps[0].act));
+check('Rundweg restore = false', kb.seqs[0].restore === false && kt.includes('restore = false'), kt);
+const page = rd('docs/editor/index.html');
+check('Seite kennt Logikschalter/GV/Timer', page.includes("['ls','Logikschalter (Sticky)']") && page.includes('sRestore'));
+
 let err = '';
 try { br.parse('return {seqs = {'); } catch (e) { err = e.message; }
 check('Kaputte Datei meldet Fehler', err.length > 0);

@@ -151,7 +151,7 @@ catch(e){$('msg').innerHTML=`<div class="note err">Lua konnte nicht starten: ${e
 
 const SWITCHES=['SA','SB','SC','SD','SE','SF','SG','SH'];
 const SOURCES=['Thr','Ail','Ele','Rud','S1','S2','6P','LS','RS','RQly','TQly','1RSS','RxBt','Curr','GSpd','Alt'];
-const TYPES=[['sw','Schalten'],['prop','Dimmen (Prozent)'],['snd','Sound'],['ch','Kanal SQ1–6'],['say','Ansage'],['haptic','Vibration'],['start','Ablauf starten'],['stop','Ablauf stoppen']];
+const TYPES=[['sw','Schalten'],['prop','Dimmen (Prozent)'],['snd','Sound'],['ch','Kanal SQ1–6'],['ls','Logikschalter (Sticky)'],['gv','Globale Variable'],['timer','Timer'],['say','Ansage'],['haptic','Vibration'],['start','Ablauf starten'],['stop','Ablauf stoppen']];
 const SKIPFILES=['seqcore.lua','seqfile.lua','seqedit.lua','default.lua','module.lua'];
 
 const st={root:null,models:[],mi:0,si:0,ti:0,modules:[],modDirty:false,sounds:[]};
@@ -204,13 +204,13 @@ async function loadCard(){
   const models=[];
   for(const f of (await list('MODELS')).filter(f=>f.kind==='file'&&/\.yml$/i.test(f.name)).sort((a,b)=>a.name.localeCompare(b.name,'de',{numeric:true}))){
     const t=await readText('MODELS/'+f.name);const n=t&&S.modelNameFromYaml(t);
-    if(n)models.push({name:n,yml:f.name});
+    if(n)models.push({name:n,yml:f.name,ls:S.logicalSwitchesFromYaml(t),gv:S.gvarNamesFromYaml(t)});
   }
   const used=new Set();
   st.models=[];
   for(const m of models){
     const path=BR.fileName(m.name);used.add(path.split('/').pop());
-    st.models.push({name:m.name,path,yml:m.yml});
+    st.models.push({name:m.name,path,yml:m.yml,ls:m.ls,gv:m.gv});
   }
   for(const f of seqDir.filter(f=>f.kind==='file'&&/\.lua$/.test(f.name)&&!SKIPFILES.includes(f.name)&&!used.has(f.name)))
     st.models.push({name:f.name.replace(/\.lua$/,'')+' (Datei ohne Modell)',path:'/SCRIPTS/SEQ/'+f.name});
@@ -247,12 +247,20 @@ function condText(c){
   const l=S.legacySwitch(c);if(l)return S.swLabel(l);
   return (c.srcName||c.src)+' '+c.op+' '+c.val+(c.pct?' %':'');
 }
+const lsName=n=>'L'+String(n).padStart(2,'0');
+const tmText=v=>Math.floor(v/60)+':'+String(Math.floor(v%60)).padStart(2,'0');
+// Typ eines Logikschalters aus der Modelldatei (null = unbekannt, z. B. Beispiel)
+function lsInfo(n){const ls=cur()?.ls;if(!ls)return null;const f=ls[n];if(!f)return 'leer';return f==='STICKY'?'Sticky':'kein Sticky ('+f+')';}
+const gvName=n=>{const g=cur()?.gv?.[n];return 'GV'+n+(g?' '+g:'');};
 function actText(a){
   switch(a[0]){
     case 'sw':return outName(a[1],a[2])+(a[3]?' an':' aus');
     case 'prop':return outName(a[1],a[2])+' '+a[3]+' %'+(a[4]?' Rampe':'');
     case 'snd':return 'Sound '+outName(a[1],a[2])+' '+a[3]+' s';
     case 'ch':return 'SQ'+a[1]+' '+a[2]+(a[3]?' Rampe':'');
+    case 'ls':return lsName(a[1])+(a[2]?' an':' aus');
+    case 'gv':return gvName(a[1])+' = '+a[2]+(a[3]?' Rampe':'');
+    case 'timer':return 'Timer '+a[1]+(typeof a[2]==='number'?' = '+tmText(a[2]):' zurücksetzen');
     case 'say':return 'Ansage '+String(a[1]||'').split('/').pop();
     case 'haptic':return 'Vibration';
     case 'start':return 'Starte '+(cfg().seqs[a[1]-1]?.name||a[1]);
@@ -302,6 +310,7 @@ function renderSeq(){
    `<div class="row"><span>Beim Ausschalten</span>${sel([['finish','zu Ende laufen'],['stop','stoppen'],['off','alles aus'],['reverse','rückwärts']],s.onRelease||'finish','id="sRel"')}</div>`+
    `<div class="row"><span>Wiederholen</span><span>${sel([[0,'nein'],[-1,'endlos'],...[2,3,4,5,10,20,50,99].map(n=>[n,n+' ×'])],s.loop||0,'id="sLoop"')} ab Schritt <input type="number" id="sFrom" min="1" max="${Math.max(1,s.steps.length)}" value="${s.loopFrom||1}"></span></div>`+
    `<div class="row"><span>Am Ende</span>${sel([['hold','Ausgänge halten'],['off','Ausgänge aus']],s.atEnd||'hold','id="sEnd"')}</div>`+
+   `<div class="row"><span>LS/GV bei Aus zurücksetzen</span><label><input type="checkbox" id="sRestore" ${s.restore===false?'':'checked'}> auf den Wert vor dem Start</label></div>`+
    `<div class="row"><span>Rückwärts mit</span>${swSelect(s.back,'back')}</div>`+
    `<div class="row"><span>Pause mit</span>${swSelect(s.pause,'pause')}</div>`+
    `<div class="row"><span>Abbruch mit</span>${swSelect(s.abort,'abort')}</div>`;
@@ -343,6 +352,13 @@ function actForm(a,i){
     case 'prop':f=`${adrSel(a[1])} ${outSel(a[1],a[2])} <input type="number" min="0" max="100" value="${a[3]}" data-a="${i}" data-k="3"> % <label><input type="checkbox" ${a[4]?'checked':''} data-a="${i}" data-k="4" data-cb="1"> Rampe über Schrittdauer</label>`;break;
     case 'snd':f=`${adrSel(a[1])} ${outSel(a[1],a[2])} <input type="number" min="0.1" max="60" step="0.1" value="${a[3]}" data-a="${i}" data-k="3"> s`;break;
     case 'ch':f=`${sel([1,2,3,4,5,6].map(n=>[n,'SQ'+n]),a[1],`data-a="${i}" data-k="1"`)} <input type="number" min="-100" max="100" value="${a[2]}" data-a="${i}" data-k="2"> <label><input type="checkbox" ${a[3]?'checked':''} data-a="${i}" data-k="3" data-cb="1"> Rampe</label>`;break;
+    case 'ls':{const info=lsInfo(a[1]);
+      f=`${sel(Array.from({length:64},(_,k)=>{const i=lsInfo(k+1);return [k+1,lsName(k+1)+(i?' · '+i:'')];}),a[1],`data-a="${i}" data-k="1"`)} ${sel([[1,'an'],[0,'aus']],a[2]?1:0,`data-a="${i}" data-k="2"`)}`+
+        (info&&info!=='Sticky'?`<div class="note err">${lsName(a[1])} ist ${esc(info)}. Im Modell unter Logikschalter den Typ „Sticky“ wählen, sonst wirkt die Aktion nicht.</div>`:'');break;}
+    case 'gv':f=`${sel(Array.from({length:9},(_,k)=>[k+1,gvName(k+1)]),a[1],`data-a="${i}" data-k="1"`)} <input type="number" min="-1024" max="1024" value="${a[2]}" data-a="${i}" data-k="2"> <label><input type="checkbox" ${a[3]?'checked':''} data-a="${i}" data-k="3" data-cb="1"> Rampe über Schrittdauer</label>`;break;
+    case 'timer':{const set=typeof a[2]==='number';
+      f=`${sel([[1,'Timer 1'],[2,'Timer 2'],[3,'Timer 3']],a[1],`data-a="${i}" data-k="1"`)} ${sel([['reset','zurücksetzen'],['set','auf Zeit stellen']],set?'set':'reset',`data-tmode="${i}"`)}`+
+        (set?` <input type="number" min="0" max="5999" value="${a[2]}" data-a="${i}" data-k="2"> s (${tmText(a[2])})`:'');break;}
     case 'say':{const opts=[...new Set([...(a[1]?[a[1]]:[]),...st.sounds])];
       f=opts.length?sel(opts.map(s=>[s,s.replace('/SOUNDS/','')]),a[1],`data-a="${i}" data-k="1"`):`<input type="text" value="${esc(a[1]||'')}" data-a="${i}" data-k="1" placeholder="/SOUNDS/de/datei.wav" style="width:100%">`;break;}
     case 'start':case 'stop':f=sel(cfg().seqs.map((s,k)=>[k+1,(k+1)+' '+(s.name||'Ablauf')]),a[1],`data-a="${i}" data-k="1"`);break;
@@ -351,7 +367,7 @@ function actForm(a,i){
 }
 function newAct(t){
   const a=st.modules[0]?Number(st.modules[0].adr):8;
-  return {sw:['sw',a,1,1],prop:['prop',a,1,50,'r'],snd:['snd',a,1,1],ch:['ch',1,0,'r'],say:['say',st.sounds[0]||'/SOUNDS/de/datei.wav'],haptic:['haptic'],start:['start',1],stop:['stop',1]}[t];
+  return {sw:['sw',a,1,1],prop:['prop',a,1,50,'r'],snd:['snd',a,1,1],ch:['ch',1,0,'r'],ls:['ls',1,1],gv:['gv',1,0,'r'],timer:['timer',1,'reset'],say:['say',st.sounds[0]||'/SOUNDS/de/datei.wav'],haptic:['haptic'],start:['start',1],stop:['stop',1]}[t];
 }
 let rendering=false;
 function render(){
@@ -395,6 +411,8 @@ document.addEventListener('change',e=>{
   else if(t.id==='sRel'){if(t.value==='finish')delete s.onRelease;else s.onRelease=t.value;}
   else if(t.id==='sLoop'){const n=+t.value;if(n)s.loop=n;else delete s.loop;}
   else if(t.id==='sFrom'){const n=parseInt(t.value)||1;if(n>1)s.loopFrom=n;else delete s.loopFrom;}
+  else if(t.id==='sRestore'){if(t.checked)delete s.restore;else s.restore=false;}
+  else if(t.dataset.tmode!=null){const a=x.act[+t.dataset.tmode];a[2]=t.value==='set'?60:'reset';}
   else if(t.id==='sEnd'){if(t.value==='hold')delete s.atEnd;else s.atEnd=t.value;}
   else if(t.id==='tName'){if(t.value)x.name=t.value;else delete x.name;}
   else if(t.id==='tMode'){delete x.t;delete x.wait;if(t.value==='t'){x.t=1;delete x.tmax;}else if(t.value==='sw')x.wait={sw:'SD'+S.SW_DOWN};else x.wait={srcName:'Thr',op:'>',val:50,pct:true};}

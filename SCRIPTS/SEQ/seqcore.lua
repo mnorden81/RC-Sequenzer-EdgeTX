@@ -11,10 +11,17 @@
 --   Sound     "snd"  Adresse, Sound-Bit 1-8, Dauer s    -> Impuls auf dem Schalter-Bit
 --   Prop      "prop" Adresse, Ausgang 1-8, 0-100 %      -> WM-Befehl 0xA1/0x02
 --   Kanal     "ch"   Ausgang 1-6 des Skripts, -100..100 -> Mischer-Quelle
+--   Logik     "ls"   Logikschalter 1-64 (Typ Sticky), 0/1 -> setStickySwitch
+--   GV        "gv"   Globale Variable 1-9, -1024..1024 -> model.setGlobalVariable
+--   "timer" Timer 1-3, "reset" oder Sekunden
 --   "say" Datei, "tone" Hz ms, "haptic", "start"/"stop" Ablauf-Nr
+--
+-- Logikschalter und GV gehoeren dem Modell. Beim Start eines Ablaufs merkt
+-- sich die Engine ihren Wert und stellt ihn bei Aus/Abbruch wieder her
+-- (Ablauf-Einstellung restore, ab Werk an). Rueckwaerts endet auch dort.
 
 local M = {}
-M.VERSION = "0.4.0"
+M.VERSION = "0.5.0"
 
 local WM_REALM, WM_SET4, WM_SET4M, WM_PROP = 0xA1, 0x07, 0x09, 0x02
 local ORIGIN = 0xEA            -- Absender: Sender (wie Wilhelms Widget)
@@ -77,19 +84,27 @@ local function key(a)
   local t = a[1]
   if t == "sw" or t == "snd" then return "s:" .. a[2] .. ":" .. a[3]
   elseif t == "prop" then return "p:" .. a[2] .. ":" .. a[3]
-  elseif t == "ch" then return "c:" .. a[2] end
+  elseif t == "ch" then return "c:" .. a[2]
+  elseif t == "ls" then return "l:" .. a[2]
+  elseif t == "gv" then return "g:" .. a[2] end
 end
+M.key = key
+
+-- Logikschalter/GV: Schluessel "l:5" bzw. "g:3"
+local function isLocal(k) local c = string.sub(k, 1, 1); return c == "l" or c == "g" end
 
 local function target(a)
   local t = a[1]
   if t == "sw" then return (a[4] or 1) ~= 0 and 1 or 0
   elseif t == "snd" then return 1
   elseif t == "prop" then return clamp(a[4] or 0, 0, 100)
-  elseif t == "ch" then return clamp(a[3] or 0, -100, 100) end
+  elseif t == "ch" then return clamp(a[3] or 0, -100, 100)
+  elseif t == "ls" then return (a[3] or 1) ~= 0 and 1 or 0
+  elseif t == "gv" then return clamp(a[3] or 0, -1024, 1024) end
 end
 
 local function isRamp(a)
-  return (a[1] == "prop" and a[5] == "r") or (a[1] == "ch" and a[4] == "r")
+  return (a[1] == "prop" and a[5] == "r") or ((a[1] == "ch" or a[1] == "gv") and a[4] == "r")
 end
 
 local function stepTicks(step)
@@ -120,19 +135,20 @@ end
 function M.new(cfg, io)
   local E = {cfg = cfg, io = io, seqs = {}, out = {}, used = {}, addrs = {}, props = {},
              sentS = {}, sentP = {}, lastS = {}, lastP = {}, pulses = {}, log = {},
-             halted = false, frames = 0, propCursor = 1}
+             halted = false, frames = 0, propCursor = 1, locals = {}, sentL = {}}
   E.dest = cfg.dest or 0
   E.refresh = cfg.refresh or 100            -- Stand alle 1 s wiederholen
   E.minGap = cfg.propGap or 5               -- Prop-Werte hoechstens alle 50 ms
   for i, s in ipairs(cfg.seqs or {}) do
     E.seqs[i] = {def = s, idx = i, state = "idle", step = 0, t0 = 0, dir = 1,
                  snap = snapshots(s), lastStart = false, lastBack = false, rep = 0,
-                 from = {}, waitSince = 0}
+                 from = {}, waitSince = 0, locals = {}}
     for _, step in ipairs(s.steps or {}) do
       for _, a in ipairs(step.act or {}) do
         local k = key(a)
         if k then
           E.used[k] = true
+          if isLocal(k) then E.locals[k] = true; E.seqs[i].locals[k] = true end
           if a[1] == "sw" or a[1] == "snd" then E.addrs[a[2]] = true end
           if a[1] == "prop" then
             if not E.props[k] then E.props[k] = {addr = a[2], o = a[3]}; table.insert(E.props, k) end
@@ -141,7 +157,8 @@ function M.new(cfg, io)
       end
     end
   end
-  for k in pairs(E.used) do E.out[k] = 0 end
+  -- Logikschalter/GV bleiben unberuehrt, bis ein Ablauf sie setzt
+  for k in pairs(E.used) do if not isLocal(k) then E.out[k] = 0 end end
   E.addrList = {}
   for a in pairs(E.addrs) do table.insert(E.addrList, a) end
   table.sort(E.addrList)
@@ -152,6 +169,39 @@ function M:note(msg)
   local l = self.log
   l[#l + 1] = msg
   if #l > 30 then table.remove(l, 1) end
+end
+
+-- Aktueller Wert eines Logikschalters (0/1) oder einer GV am Sender
+function M:readLocal(k)
+  local n, io = tonumber(string.sub(k, 3)), self.io
+  if string.sub(k, 1, 1) == "l" then
+    if io.getLS then return io.getLS(n) and 1 or 0 end
+  elseif io.getGV then
+    return io.getGV(n) or 0
+  end
+  return 0
+end
+
+-- Wert vor dem Start (fuer Rueckwaerts und Zuruecksetzen)
+local function base(S, k)
+  return (S.init and S.init[k]) or 0
+end
+
+-- Logikschalter und GV schreiben, nur bei Aenderung
+function M:applyLocal()
+  local io = self.io
+  for k in pairs(self.locals) do
+    local v = self.out[k]
+    if v ~= nil and v ~= self.sentL[k] then
+      local n = tonumber(string.sub(k, 3))
+      if string.sub(k, 1, 1) == "l" then
+        -- false = Puffer voll, im naechsten Durchlauf noch einmal
+        if io.setLS and io.setLS(n, v ~= 0) ~= false then self.sentL[k] = v end
+      elseif io.setGV then
+        io.setGV(n, v); self.sentL[k] = v
+      end
+    end
+  end
 end
 
 -- Aktionen eines Schritts beim Eintritt (vorwaerts)
@@ -166,8 +216,12 @@ function M:enter(S, i, now)
       self.out[k] = 1
       self.pulses[k] = now + round((a[4] or 0.5) * 100)
     elseif k then
-      if isRamp(a) then S.from[k] = {self.out[k] or 0, target(a)}
+      if isRamp(a) then
+        local cur = self.out[k]
+        if cur == nil then cur = isLocal(k) and self:readLocal(k) or 0 end
+        S.from[k] = {cur, target(a)}
       else self.out[k] = target(a) end
+    elseif t == "timer" then if self.io.setTimer then self.io.setTimer(a[2] or 1, a[3] or "reset") end
     elseif t == "say" then if self.io.play then self.io.play(a[2]) end
     elseif t == "tone" then if self.io.tone then self.io.tone(a[2] or 1000, a[3] or 200) end
     elseif t == "haptic" then if self.io.haptic then self.io.haptic() end
@@ -187,7 +241,11 @@ function M:enterBack(S, i, now)
   local ramped = {}
   for _, a in ipairs(step.act or {}) do if isRamp(a) then ramped[key(a)] = true end end
   for k, v in pairs(a1) do
-    if ramped[k] then S.from[k] = {self.out[k] or v, a0[k] or 0} end
+    if ramped[k] then
+      local to = a0[k]
+      if to == nil then to = isLocal(k) and base(S, k) or 0 end
+      S.from[k] = {self.out[k] or v, to}
+    end
   end
   self:note(S.def.name .. ": zurueck Schritt " .. i)
 end
@@ -195,6 +253,12 @@ end
 function M:start(S, now)
   if #(S.def.steps or {}) == 0 then return end
   S.state, S.dir, S.rep = "run", 1, 0
+  S.init = {}
+  for k in pairs(S.locals) do
+    local v = self.out[k]
+    if v == nil then v = self:readLocal(k) end
+    S.init[k] = v
+  end
   self:enter(S, 1, now)
 end
 
@@ -224,7 +288,11 @@ function M:finish(S, mode)
     for _, step in ipairs(S.def.steps) do
       for _, a in ipairs(step.act or {}) do
         local k = key(a)
-        if k then self.out[k] = 0 end
+        if k and isLocal(k) then
+          self.out[k] = (S.def.restore ~= false) and base(S, k) or 0
+        elseif k then
+          self.out[k] = 0
+        end
       end
     end
     S.step = 0
@@ -270,7 +338,7 @@ function M:advance(S, now)
     if elapsed < S.len then return end
     for k, v in pairs(S.snap[S.step - 1]) do self.out[k] = v end
     for k in pairs(S.snap[S.step]) do
-      if S.snap[S.step - 1][k] == nil then self.out[k] = 0 end
+      if S.snap[S.step - 1][k] == nil then self.out[k] = isLocal(k) and base(S, k) or 0 end
     end
     if S.step > 1 then
       self:enterBack(S, S.step - 1, now)
@@ -306,6 +374,7 @@ function M:tick(now)
       self:note("Funk weg: Ablaeufe halten an")
       if self.cfg.failsafeOff then
         for _, S in ipairs(self.seqs) do if S.state == "run" then self:finish(S, "off") end end
+        self:applyLocal()
       end
     end
     return self:channels()
@@ -351,6 +420,7 @@ function M:tick(now)
     if now >= t then self.out[k] = 0; self.pulses[k] = nil end
   end
 
+  self:applyLocal()
   self:send(now)
   return self:channels()
 end

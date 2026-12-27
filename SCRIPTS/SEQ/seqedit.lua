@@ -20,9 +20,9 @@ local RELEASE = {"finish", "stop", "off", "reverse"}
 local RELEASE_T = {"zu Ende laufen", "anhalten", "sofort aus", "rueckwaerts"}
 local ATEND = {"hold", "off"}
 local ATEND_T = {"Ausgaenge halten", "Ausgaenge aus"}
-local TYPES = {"sw", "prop", "snd", "ch", "say", "haptic", "start", "stop"}
-local TYPES_T = {"Schalten", "Dimmen (Prozent)", "Sound", "Kanal SQ1-SQ6", "Ansage", "Vibration",
-                 "Ablauf starten", "Ablauf stoppen"}
+local TYPES = {"sw", "prop", "snd", "ch", "ls", "gv", "timer", "say", "haptic", "start", "stop"}
+local TYPES_T = {"Schalten", "Dimmen (Prozent)", "Sound", "Kanal SQ1-SQ6", "Logikschalter (Sticky)",
+                 "Globale Variable", "Timer", "Ansage", "Vibration", "Ablauf starten", "Ablauf stoppen"}
 local OPS = {">", "<", "="}
 local OPS_T = {"groesser als", "kleiner als", "gleich"}
 
@@ -108,12 +108,32 @@ local function condText(c)
   return s .. " " .. (c.op or ">") .. " " .. tostring(c.val or 0) .. (c.pct and " %" or "")
 end
 
+-- Logikschalter: nur Typ "Sticky" laesst sich vom Skript setzen
+local function lsInfo(n)
+  if not (model and model.getLogicalSwitch) then return nil end
+  local ls = model.getLogicalSwitch(n - 1)
+  if not ls or not ls.func or ls.func == 0 then return "leer" end
+  if LS_FUNC_STICKY and ls.func == LS_FUNC_STICKY then return "Sticky" end
+  return "kein Sticky"
+end
+
+local function lsName(n) return string.format("L%02d", n) end
+
+local function timeText(sec)
+  sec = math.floor(sec or 0)
+  return string.format("%d:%02d", sec // 60, sec % 60)
+end
+
 local function actText(a)
   local t = a[1]
   if t == "sw" then return outName(a[2], a[3]) .. ((a[4] or 1) ~= 0 and " an" or " aus")
   elseif t == "prop" then return outName(a[2], a[3]) .. " " .. (a[4] or 0) .. " %" .. (a[5] == "r" and " Rampe" or "")
   elseif t == "snd" then return "Sound " .. outName(a[2], a[3]) .. " " .. fmt1(a[4] or 0.5) .. " s"
   elseif t == "ch" then return "SQ" .. a[2] .. " " .. (a[3] or 0) .. " %" .. (a[4] == "r" and " Rampe" or "")
+  elseif t == "ls" then return lsName(a[2] or 1) .. ((a[3] or 1) ~= 0 and " an" or " aus")
+  elseif t == "gv" then return "GV" .. (a[2] or 1) .. " = " .. (a[3] or 0) .. (a[4] == "r" and " Rampe" or "")
+  elseif t == "timer" then
+    return "Timer " .. (a[2] or 1) .. ((a[3] == "reset" or a[3] == nil) and " zuruecksetzen" or (" = " .. timeText(a[3])))
   elseif t == "say" then return "Ansage " .. tostring(a[2])
   elseif t == "haptic" then return "Vibration"
   elseif t == "tone" then return "Ton"
@@ -138,19 +158,7 @@ end
 local function engine()
   if eng and not engDirty then return eng end
   file.resolve(cfg, {getSwitchIndex = getSwitchIndex, getSourceIndex = getSourceIndex})
-  eng = core.new(cfg, {
-    getValue = getValue,
-    getSwitch = getSwitchValue,
-    ready = function() return crossfireTelemetryPush() == true end,
-    push = function(p)
-      local ok = crossfireTelemetryPush(0x32, p)
-      if ok then frames = frames + 1 end
-      return ok
-    end,
-    play = function(f) playFile(f) end,
-    tone = function(hz, ms) playTone(hz, ms, 0) end,
-    haptic = function() playHaptic(15, 0) end,
-  })
+  eng = core.new(cfg, file.radioIO(function() frames = frames + 1 end))
   engDirty = false
   return eng
 end
@@ -267,6 +275,8 @@ function views.seq(v)
   rows[#rows + 1] = setting("Am Ende", {type = "choice", title = "Am Ende", values = ATEND_T,
     get = function() return idx(ATEND, s.atEnd or "hold") end,
     set = function(i) s.atEnd = (i > 1) and ATEND[i] or nil; changed() end})
+  rows[#rows + 1] = setting("LS/GV bei Aus zuruecksetzen", {type = "toggle", get = function() return s.restore ~= false end,
+    set = function(n) if n == 0 then s.restore = false else s.restore = nil end; changed() end})
   rows[#rows + 1] = setting("Rueckwaerts mit", swPicker(function() return swIndex(s.back) end,
     function(i) s.back = swCond(i); changed() end))
   rows[#rows + 1] = setting("Pause mit", swPicker(function() return swIndex(s.pause) end,
@@ -382,6 +392,9 @@ local function newAction(t, old)
   elseif t == "prop" then return {"prop", adr, 1, 50, "r"}
   elseif t == "snd" then return {"snd", adr, 1, 1}
   elseif t == "ch" then return {"ch", 1, 0, "r"}
+  elseif t == "ls" then return {"ls", 1, 1}
+  elseif t == "gv" then return {"gv", 1, 0, "r"}
+  elseif t == "timer" then return {"timer", 1, "reset"}
   elseif t == "say" then return {"say", "/SOUNDS/de/hallo.wav"}
   elseif t == "haptic" then return {"haptic"}
   elseif t == "start" then return {"start", 1}
@@ -439,6 +452,38 @@ function views.act(v)
       function(n) a[3] = n; changed() end, function(n) return n .. " %" end))
     rows[#rows + 1] = setting("Rampe ueber Schrittdauer", {type = "toggle", get = function() return a[4] == "r" end,
       set = function(n) a[4] = (n ~= 0) and "r" or nil; changed() end})
+  elseif t == "ls" then
+    local vals = {}
+    for n = 1, 64 do
+      local i = lsInfo(n)
+      vals[n] = lsName(n) .. (i and ("  " .. i) or "")
+    end
+    rows[#rows + 1] = setting("Logikschalter", {type = "choice", title = "Logikschalter", values = vals,
+      get = function() return a[2] or 1 end, set = function(i) a[2] = i; changed(); rebuild = true end})
+    rows[#rows + 1] = setting("Einschalten", {type = "toggle", get = function() return (a[3] or 1) ~= 0 end,
+      set = function(n) a[3] = n; changed() end})
+    local info = lsInfo(a[2] or 1)
+    if info and info ~= "Sticky" then
+      rows[#rows + 1] = label("!! " .. lsName(a[2] or 1) .. " ist " .. info .. ". Im Modell unter Logikschalter den Typ \"Sticky\" waehlen, sonst wirkt die Aktion nicht.")
+    end
+  elseif t == "gv" then
+    rows[#rows + 1] = setting("Variable", {type = "choice", title = "Globale Variable",
+      values = {"GV1", "GV2", "GV3", "GV4", "GV5", "GV6", "GV7", "GV8", "GV9"},
+      get = function() return a[2] or 1 end, set = function(i) a[2] = i; changed() end})
+    rows[#rows + 1] = setting("Wert", numEdit(-1024, 1024, function() return a[3] or 0 end,
+      function(n) a[3] = n; changed() end))
+    rows[#rows + 1] = setting("Rampe ueber Schrittdauer", {type = "toggle", get = function() return a[4] == "r" end,
+      set = function(n) a[4] = (n ~= 0) and "r" or nil; changed() end})
+  elseif t == "timer" then
+    rows[#rows + 1] = setting("Timer", {type = "choice", title = "Timer", values = {"Timer 1", "Timer 2", "Timer 3"},
+      get = function() return a[2] or 1 end, set = function(i) a[2] = i; changed() end})
+    rows[#rows + 1] = setting("Aktion", {type = "choice", title = "Timer", values = {"zuruecksetzen", "auf Zeit stellen"},
+      get = function() return (type(a[3]) == "number") and 2 or 1 end,
+      set = function(i) a[3] = (i == 2) and 60 or "reset"; changed(); rebuild = true end})
+    if type(a[3]) == "number" then
+      rows[#rows + 1] = setting("Zeit", numEdit(0, 5999, function() return a[3] end,
+        function(n) a[3] = n; changed() end, timeText))
+    end
   elseif t == "say" then
     local folder = string.match(a[2] or "", "^(.*)/[^/]*$") or "/SOUNDS/de"
     rows[#rows + 1] = setting("Datei", {type = "file", title = "Ansage", folder = folder, extension = ".wav",
@@ -501,6 +546,10 @@ function views.setup()
     label("Kanaele: im Mischer Quelle SQ1-SQ6. Solange das Werkzeug offen ist, pausiert 'seq'."),
     label(function() return "Testlauf: " .. frames .. " CRSF-Befehle gesendet" end),
   }
+  for _, n in ipairs(file.usedLS(cfg)) do
+    local i = lsInfo(n)
+    if i then rows[#rows + 1] = label((i == "Sticky" and "OK  " or "!!  ") .. lsName(n) .. " " .. i .. (i == "Sticky" and "" or ": Typ Sticky noetig")) end
+  end
   page("Einrichtung", rows)
 end
 

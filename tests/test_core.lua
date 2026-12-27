@@ -27,7 +27,7 @@ end
 -- 1) Beispieldatei laedt und alle Ablaeufe sind da
 local cfg = dofile("SCRIPTS/SEQ/default.lua")
 local e, io = rig(cfg)
-check("Beispiel: 3 Ablaeufe", #e.seqs == 3)
+check("Beispiel: 4 Ablaeufe", #e.seqs == 4)
 check("Beispiel: Adressen 8 und 9", e.addrList[1] == 8 and e.addrList[2] == 9)
 
 -- 2) Ablegen: Start mit SA, Licht an Adresse 8 Bit 1
@@ -143,6 +143,91 @@ e8:toggle(2, 105); runTo(e8, 110, 115)
 check("toggle stoppt und schaltet aus", e8.seqs[2].state == "idle" and e8.out["s:8:3"] == 0)
 e8:toggle(99, 120)
 check("toggle mit falscher Nummer schadet nicht", true)
+
+-- 14) Logikschalter, GV, Timer (v0.5)
+local function rigLocal(c)
+  local e9, io9 = rig(c)
+  io9.ls, io9.gv, io9.timers, io9.lsCalls = {}, {[3] = 25}, {}, 0
+  io9.getLS = function(n) return io9.ls[n] == true end
+  io9.setLS = function(n, on)
+    io9.lsCalls = io9.lsCalls + 1
+    if io9.full then return false end
+    io9.ls[n] = on; return true
+  end
+  io9.getGV = function(n) return io9.gv[n] or 0 end
+  io9.setGV = function(n, v) io9.gv[n] = v end
+  io9.setTimer = function(n, v) io9.timers[n] = v end
+  return e9, io9
+end
+local kran = {seqs = {{name = "Kran", start = {src = "sd", op = ">", val = 0}, onRelease = "off", steps = {
+  {t = 1, act = {{"ls", 10, 1}, {"timer", 2, "reset"}}},
+  {t = 2, act = {{"gv", 3, 100, "r"}}},
+  {t = 5, act = {{"gv", 4, -50}}},
+}}}}
+local e9, io9 = rigLocal(kran)
+e9:tick(0)
+check("LS unberuehrt vor dem Start", io9.lsCalls == 0 and io9.gv[4] == nil)
+io9.vals.sd = 1024; runTo(e9, 5, 10)
+check("LS 10 gesetzt", io9.ls[10] == true)
+check("Timer 2 zurueckgesetzt", io9.timers[2] == "reset")
+runTo(e9, 15, 205)
+check("GV3 Rampe ab Startwert 25", io9.gv[3] > 25 and io9.gv[3] < 100, io9.gv[3])
+runTo(e9, 210, 320)
+check("GV3 am Ende der Rampe 100", io9.gv[3] == 100, io9.gv[3])
+check("GV4 = -50", io9.gv[4] == -50)
+local calls = io9.lsCalls
+runTo(e9, 325, 400)
+check("LS nur bei Aenderung geschrieben", io9.lsCalls == calls)
+io9.vals.sd = 0; runTo(e9, 405, 410)
+check("Aus: LS zurueck auf vorher (aus)", io9.ls[10] == false)
+check("Aus: GV3 zurueck auf 25", io9.gv[3] == 25, io9.gv[3])
+check("Aus: GV4 zurueck auf 0", io9.gv[4] == 0, io9.gv[4])
+
+-- 15) restore = false: Aus setzt auf 0 bzw. aus
+kran.seqs[1].restore = false
+local e10, io10 = rigLocal(kran)
+e10:tick(0); io10.vals.sd = 1024; runTo(e10, 5, 400)
+io10.vals.sd = 0; runTo(e10, 405, 410)
+check("ohne Zuruecksetzen: GV3 = 0", io10.gv[3] == 0, io10.gv[3])
+kran.seqs[1].restore = nil
+
+-- 16) Rueckwaerts endet beim Wert vor dem Start, voller Puffer wird nachgeholt
+kran.seqs[1].onRelease = "reverse"
+local e11, io11 = rigLocal(kran)
+io11.ls[10] = true
+e11:tick(0); io11.full = true; io11.vals.sd = 1024; runTo(e11, 5, 20)
+check("Puffer voll: LS noch nicht gesetzt", e11.sentL["l:10"] == nil)
+io11.full = false; runTo(e11, 25, 400)
+check("Puffer frei: LS gesetzt", io11.ls[10] == true and e11.sentL["l:10"] == 1)
+io11.vals.sd = 0; runTo(e11, 405, 1400)
+check("rueckwaerts: GV3 wieder 25", io11.gv[3] == 25, io11.gv[3])
+check("rueckwaerts: LS wie vorher (an)", io11.ls[10] == true)
+
+-- 17) Sender-Schnittstelle: GV in der gueltigen Flugphase, Sticky-Puffer
+do
+  local file = dofile("SCRIPTS/SEQ/seqfile.lua")
+  local store = {[0] = {[2] = 10}, [1] = {[2] = 1025}, [2] = {[2] = 1027}, [3] = {[2] = 77}}
+  local fm, written, sticky = 2, nil, nil
+  model = {getGlobalVariable = function(i, f) return store[f][i] end,
+           setGlobalVariable = function(i, f, v) written = {i, f, v} end}
+  getFlightMode = function() return fm end
+  setStickySwitch = function(i, on) sticky = {i, on}; return false end
+  getLogicalSwitchValue = function(i) return i == 4 end
+  local rio = file.radioIO()
+  -- FM2 verweist (1027 -> Index 2, >= 2 also FM3) auf FM3 mit eigenem Wert
+  check("GV liest gueltige Flugphase", rio.getGV(3) == 77, rio.getGV(3))
+  rio.setGV(3, 40)
+  check("GV schreibt in FM3", written and written[1] == 2 and written[2] == 3 and written[3] == 40)
+  fm = 1
+  check("FM1 verweist auf FM0", rio.getGV(3) == 10)
+  check("setLS ok", rio.setLS(10, true) == true and sticky[1] == 9 and sticky[2] == true)
+  setStickySwitch = function() return true end
+  check("setLS Puffer voll", rio.setLS(10, true) == false)
+  check("getLS L05", rio.getLS(5) == true and rio.getLS(6) == false)
+  local used = file.usedLS(kran)
+  check("usedLS", #used == 1 and used[1] == 10)
+  model, getFlightMode, setStickySwitch, getLogicalSwitchValue = nil, nil, nil, nil
+end
 
 print(string.format("%d Pruefungen, %d Fehler", count, fails))
 if fails > 0 then error("Tests fehlgeschlagen") end

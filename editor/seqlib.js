@@ -69,7 +69,38 @@
     const m = /^header:\s*\r?\n(?:[ \t]+.*\r?\n)*?[ \t]+name:\s*("?)(.*?)\1\s*$/m.exec(text);
     return m ? m[2] : null;
   }
-  const api = {toLua, createBridge, swLabel, legacySwitch, modelNameFromYaml, SW_UP, SW_DOWN};
+  // Eintraege eines Abschnitts (logicalSw:, gvars:) einer Modelldatei: {Nummer: {feld: wert}}
+  function yamlSection(text, key) {
+    const r = {}, lines = String(text || '').split(/\r?\n/);
+    let i = lines.findIndex(l => l.replace(/\s+$/, '') === key + ':');
+    if (i < 0) return r;
+    let cur = null, ind = -1;
+    for (i++; i < lines.length; i++) {
+      const l = lines[i];
+      if (!l.trim()) continue;
+      const lead = l.length - l.trimStart().length;
+      if (lead === 0) break;
+      const m = /^\s*(\d+):\s*$/.exec(l);
+      if (m && (ind < 0 || lead <= ind)) { ind = lead; cur = r[+m[1]] = {}; continue; }
+      const f = /^\s*([A-Za-z_]\w*):\s*"?(.*?)"?\s*$/.exec(l);
+      if (f && cur) cur[f[1]] = f[2];
+    }
+    return r;
+  }
+  // Logikschalter des Modells: {1: 'STICKY', 5: 'VPOS', ...} (Nummer ab 1 = L01)
+  function logicalSwitchesFromYaml(text) {
+    const r = {}, sec = yamlSection(text, 'logicalSw');
+    for (const k in sec) if (sec[k].func) r[+k + 1] = sec[k].func.replace(/^FUNC_/, '');
+    return r;
+  }
+  // Namen der globalen Variablen: {1: 'Kran', ...}
+  function gvarNamesFromYaml(text) {
+    const r = {}, sec = yamlSection(text, 'gvars');
+    for (const k in sec) if (sec[k].name) r[+k + 1] = sec[k].name;
+    return r;
+  }
+  const api = {toLua, createBridge, swLabel, legacySwitch, modelNameFromYaml, logicalSwitchesFromYaml,
+               gvarNamesFromYaml, SW_UP, SW_DOWN};
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.SeqLib = api;
 })(typeof window !== 'undefined' ? window : globalThis);

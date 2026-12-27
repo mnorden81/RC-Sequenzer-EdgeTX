@@ -76,19 +76,25 @@ local function init()
   end
   local file = loadTable(DIR .. "seqfile.lua")
   if type(file) == "table" then file.resolve(cfg, {getSwitchIndex = getSwitchIndex, getSourceIndex = getSourceIndex}) end
-  eng = core.new(cfg, {
-    getValue = getValue,
-    getSwitch = getSwitchValue,
-    ready = function() return crossfireTelemetryPush() == true end,
-    push = function(p)
-      local ok = crossfireTelemetryPush(0x32, p)
-      if ok then frames = frames + 1; lastFrame = hex(p) end
-      return ok
-    end,
-    play = function(f) playFile(f) end,
-    tone = function(hz, ms) playTone(hz, ms, 0) end,
-    haptic = function() playHaptic(15, 0) end,
-  })
+  local sio
+  if type(file) == "table" and file.radioIO then
+    sio = file.radioIO(function(p) frames = frames + 1; lastFrame = hex(p) end)
+  else
+    sio = {
+      getValue = getValue,
+      getSwitch = getSwitchValue,
+      ready = function() return crossfireTelemetryPush() == true end,
+      push = function(p)
+        local ok = crossfireTelemetryPush(0x32, p)
+        if ok then frames = frames + 1; lastFrame = hex(p) end
+        return ok
+      end,
+      play = function(f) playFile(f) end,
+      tone = function(hz, ms) playTone(hz, ms, 0) end,
+      haptic = function() playHaptic(15, 0) end,
+    }
+  end
+  eng = core.new(cfg, sio)
 end
 
 local function txt(x, y, s, font, c) lcd.drawText(x, y, s, (font or 0) + (c or C.ink)) end

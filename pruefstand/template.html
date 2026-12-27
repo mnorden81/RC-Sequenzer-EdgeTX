@@ -70,7 +70,7 @@ svg{display:block}
 <body>
 <header><div class="wrap">
 <h1>Prüfstand RC-Sequenzer v/*VERSION*/</h1>
-<p>Hier läuft der echte Lua-Code aus dem Repo (seq.lua, seqcore.lua, das Werkzeug Sequenzer.lua und das Widget Sequenzer) im Browser, mit einem nachgebauten Sender, einem Multiswitch auf Adresse 8 und einem Soundmodul mit Sound-Adresse 9. Schalte SA, SB oder SC nach unten, um die Beispiel-Abläufe zu starten.</p>
+<p>Hier läuft der echte Lua-Code aus dem Repo (seq.lua, seqcore.lua, das Werkzeug Sequenzer.lua und das Widget Sequenzer) im Browser, mit einem nachgebauten Sender, einem Multiswitch auf Adresse 8 und einem Soundmodul mit Sound-Adresse 9. Schalte SA, SB, SC oder SD nach unten, um die Beispiel-Abläufe zu starten. SD startet „Kran laden“ mit Logikschalter L10, GV1 und SQ2.</p>
 </div></header>
 <main class="wrap">
 <div class="row">
@@ -104,6 +104,10 @@ svg{display:block}
 <h3 style="margin-top:12px">Kanäle aus dem Skript (SQ1–SQ6)</h3>
 <div class="bars" id="chs"></div>
 <div class="row" style="margin-top:8px"><svg id="servo" width="120" height="70" viewBox="0 0 120 70" aria-label="Wasserwerfer an SQ1"></svg><span class="note">Wasserwerfer an SQ1</span></div>
+<h3 style="margin-top:12px">Im Modell: Logikschalter und GV</h3>
+<p class="note">L10 und L11 sind als Sticky eingerichtet, L05 als anderer Typ (zum Ausprobieren der Warnung im Editor).</p>
+<div class="lamps" id="lsv"></div>
+<div class="bars" id="gvs" style="margin-top:8px"></div>
 <h3 style="margin-top:12px">Ansagen am Sender</h3>
 <div class="log" id="say" style="height:70px"></div>
 </section>
@@ -117,7 +121,7 @@ svg{display:block}
 </div>
 <section class="card" style="margin-top:14px">
 <h2>Ablaufdatei bearbeiten</h2>
-<p class="note">Das ist die Datei, die auf dem Sender unter <code>/SCRIPTS/SEQ/&lt;Modellname&gt;.lua</code> liegt. Ändern, dann „Übernehmen“. Aktionen: <code>{"sw", Adr, Ausgang, 0/1}</code>, <code>{"snd", Adr, Sound, Sekunden}</code>, <code>{"prop", Adr, Ausgang, Prozent, "r"}</code>, <code>{"ch", SQ-Nr, -100..100, "r"}</code>, <code>{"say", Datei}</code>, <code>{"haptic"}</code>, <code>{"start"/"stop", Ablauf-Nr}</code>. "r" = Rampe über die Schrittdauer.</p>
+<p class="note">Das ist die Datei, die auf dem Sender unter <code>/SCRIPTS/SEQ/&lt;Modellname&gt;.lua</code> liegt. Ändern, dann „Übernehmen“. Aktionen: <code>{"sw", Adr, Ausgang, 0/1}</code>, <code>{"snd", Adr, Sound, Sekunden}</code>, <code>{"prop", Adr, Ausgang, Prozent, "r"}</code>, <code>{"ch", SQ-Nr, -100..100, "r"}</code>, <code>{"ls", LS-Nr, 0/1}</code>, <code>{"gv", GV-Nr, Wert, "r"}</code>, <code>{"timer", Nr, "reset"/Sekunden}</code>, <code>{"say", Datei}</code>, <code>{"haptic"}</code>, <code>{"start"/"stop", Ablauf-Nr}</code>. "r" = Rampe über die Schrittdauer.</p>
 <div class="row"><button class="pri" id="apply">Übernehmen</button><button id="reset">Beispiel wiederherstellen</button><button id="copy">Kopieren</button><span id="cfgerr" class="err"></span></div>
 <textarea id="cfg" spellcheck="false" aria-label="Ablaufdatei"></textarea>
 </section>
@@ -184,7 +188,26 @@ function playHaptic() host_say("Vibration") end
 SIM_SHM = {}
 function setShmVar(i, v) SIM_SHM[i] = v end
 function getShmVar(i) return SIM_SHM[i] or 0 end
-model = {getInfo = function() return {name = host_model()} end}
+-- Modell: L10 und L11 sind Sticky-Logikschalter, L05 ist ein anderer Typ, GV1-9, 3 Timer
+LS_FUNC_STICKY = 21
+SIM_LS, SIM_GV, SIM_TIMER = {}, {0, 0, 0, 0, 0, 0, 0, 0, 0}, {0, 0, 0}
+function getLogicalSwitchValue(i) return SIM_LS[i + 1] == true end
+function setStickySwitch(i, on)
+  local n = i + 1
+  if n == 10 or n == 11 then SIM_LS[n] = on end
+  return false
+end
+function getFlightMode() return 0 end
+model = {getInfo = function() return {name = host_model()} end,
+  getLogicalSwitch = function(i)
+    local n = i + 1
+    if n == 10 or n == 11 then return {func = LS_FUNC_STICKY} elseif n == 5 then return {func = 3} end
+    return {func = 0}
+  end,
+  getGlobalVariable = function(i, fm) return SIM_GV[i + 1] or 0 end,
+  setGlobalVariable = function(i, fm, v) SIM_GV[i + 1] = v end,
+  resetTimer = function(i) SIM_TIMER[i + 1] = 0; host_say("Timer " .. (i + 1) .. " zurueckgesetzt") end,
+  setTimer = function(i, t) SIM_TIMER[i + 1] = t.value or 0; host_say("Timer " .. (i + 1) .. " = " .. (t.value or 0) .. " s") end}
 LCD_W, LCD_H = 480, 272
 BOLD, SMLSIZE, MIDSIZE, RIGHT = 0x100, 0x300, 0x400, 4  -- wie EdgeTX: Schrift = (Flags & 0xF00) >> 8
 EVT_VIRTUAL_PREV, EVT_VIRTUAL_NEXT, EVT_VIRTUAL_ENTER, EVT_VIRTUAL_EXIT = 101, 102, 103, 104
@@ -233,7 +256,11 @@ function sim_status()
   local logs = {}
   for i = 1, #SIM_NEW do logs[#logs + 1] = '"' .. esc(SIM_NEW[i]) .. '"' end
   SIM_NEW = {}
-  return '{"halted":' .. tostring(e.halted) .. ',"seqs":[' .. table.concat(parts, ",") .. '],"log":[' .. table.concat(logs, ",") .. ']}'
+  local ls = {}
+  for n = 1, 12 do ls[n] = SIM_LS[n] and "1" or "0" end
+  local gv = {}
+  for n = 1, 9 do gv[n] = string.format("%d", math.floor(SIM_GV[n] or 0)) end
+  return '{"ls":[' .. table.concat(ls, ",") .. '],"gv":[' .. table.concat(gv, ",") .. '],"halted":' .. tostring(e.halted) .. ',"seqs":[' .. table.concat(parts, ",") .. '],"log":[' .. table.concat(logs, ",") .. ']}'
 end
 SIM_MIX = loadScript("/SCRIPTS/MIXES/seq.lua")()
 SIM_MIX.init()
@@ -502,6 +529,8 @@ function render(){
  $('ms').innerHTML=sim.ms.map((on,i)=>{const p=sim.prop[i];const lvl=p!=null?p/100:on;return `<span class="lamp"><b style="background:${lvl>0?`rgba(255,213,74,${.25+.75*lvl})`:''};box-shadow:${lvl>0?'0 0 10px #ffd54a':'none'}"></b>A${i+1}${p!=null?' '+p+'%':''}</span>`}).join('');
  $('snd').innerHTML=sim.snd.map((on,i)=>`<span class="lamp snd"><b style="background:${on?'var(--red)':''}"></b>Sound ${i+1}${on?' spielt':''}</span>`).join('');
  $('chs').innerHTML=sim.ch.map((v,i)=>{const p=v/1024*100;return `<div class="bar"><span>SQ${i+1}</span><span class="b"><i style="${p>=0?'left:50%;width:'+p/2+'%':'right:50%;width:'+(-p)/2+'%'}"></i></span><span>${Math.round(p)} %</span></div>`}).join('');
+ $('lsv').innerHTML=(st.ls||[]).map((v,i)=>[10,11].includes(i+1)?`<span class="lamp"><b style="background:${v?'var(--green,#2f9e44)':''}"></b>L${i+1} ${v?'an':'aus'}</span>`:'').join('');
+ $('gvs').innerHTML=(st.gv||[]).slice(0,4).map((v,i)=>{const p=Math.max(-100,Math.min(100,v));return `<div class="bar"><span>GV${i+1}</span><span class="b"><i style="${p>=0?'left:50%;width:'+p/2+'%':'right:50%;width:'+(-p)/2+'%'}"></i></span><span>${v}</span></div>`}).join('');
  const a=(sim.ch[0]/1024)*80*Math.PI/180;
  $('servo').innerHTML=`<rect x="50" y="50" width="20" height="14" fill="#55606b"/><line x1="60" y1="55" x2="${60+45*Math.sin(a)}" y2="${55-45*Math.cos(a)}" stroke="#e63946" stroke-width="6" stroke-linecap="round"/>`;
  const mon=$('mon');mon.innerHTML=sim.mon.join('\n');mon.scrollTop=1e9;
