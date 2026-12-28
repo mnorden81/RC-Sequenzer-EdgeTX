@@ -45,6 +45,12 @@ check('Rundweg restore = false', kb.seqs[0].restore === false && kt.includes('re
 const page = rd('docs/editor/index.html');
 check('Seite kennt Logikschalter/GV/Timer', page.includes("['ls','Logikschalter (Sticky)']") && page.includes('sRestore'));
 
+// Altes EdgeTX verglich Float == Integer abgerundet (vor PR #7611). Fengari rechnet
+// streng, darum prueft der Test den Quelltext auf die anfaelligen Vergleiche.
+check('seqfile num(): kein v == math.floor(v)', !rd('SCRIPTS/SEQ/seqfile.lua').includes('if v == math.floor(v)'));
+check('seqcore test(): kein v == val', !/return v [=~]= val/.test(rd('SCRIPTS/SEQ/seqcore.lua')));
+check('Kommazahl 1.5 im Rundweg', br.serialize({seqs: [{name: 'x', steps: [{t: 1.5, act: []}]}]}, '').includes('{t = 1.5'));
+
 let err = '';
 try { br.parse('return {seqs = {'); } catch (e) { err = e.message; }
 check('Kaputte Datei meldet Fehler', err.length > 0);

@@ -229,5 +229,16 @@ do
   model, getFlightMode, setStickySwitch, getLogicalSwitchValue = nil, nil, nil, nil
 end
 
+-- 18) Vergleiche wie auf jeder EdgeTX-Version (PR #7611)
+check("= mit Toleranz: 7.4 ist nicht 7", not core.test({getValue = function() return 7.4 end}, {src = "x", op = "=", val = 7}))
+check("= mit Toleranz: 7.4 = 7.4", core.test({getValue = function() return 7.4 end}, {src = "x", op = "=", val = 7.4}))
+check("~= mit Toleranz: 7.4 ~= 7", core.test({getValue = function() return 7.4 end}, {src = "x", op = "~=", val = 7}))
+check("= bei Prozent: 512 -> 50 %", core.test({getValue = function() return 512 end}, {src = "x", op = "=", val = 50, pct = true}))
+check("= RQly 0", core.test({getValue = function() return 0 end}, {src = "x", op = "=", val = 0}))
+do
+  local file = dofile("SCRIPTS/SEQ/seqfile.lua")
+  check("1,5 s bleibt 1.5", file.inline({t = 1.5}) == "{t = 1.5}" and file.inline({t = 2.0}) == "{t = 2}", file.inline({t = 1.5}))
+end
+
 print(string.format("%d Pruefungen, %d Fehler", count, fails))
 if fails > 0 then error("Tests fehlgeschlagen") end
