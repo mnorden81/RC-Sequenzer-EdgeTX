@@ -21,7 +21,7 @@
 -- (Ablauf-Einstellung restore, ab Werk an). Rueckwaerts endet auch dort.
 
 local M = {}
-M.VERSION = "0.5.0"
+M.VERSION = "0.5.1"
 
 local WM_REALM, WM_SET4, WM_SET4M, WM_PROP = 0xA1, 0x07, 0x09, 0x02
 local ORIGIN = 0xEA            -- Absender: Sender (wie Wilhelms Widget)
@@ -64,8 +64,10 @@ local function test(io, c)
   elseif op == "<" then return v < val
   elseif op == ">=" then return v >= val
   elseif op == "<=" then return v <= val
-  elseif op == "=" or op == "==" then return v == val
-  elseif op == "~=" or op == "!=" then return v ~= val end
+  -- Gleich mit Toleranz (halbe Editor-Aufloesung 0,1): Vor EdgeTX 3.0 war
+  -- Float == Integer abgerundet (7.4 == 7 wahr), ab 3.0 streng (PR #7611).
+  elseif op == "=" or op == "==" then return math.abs(v - val) < 0.05
+  elseif op == "~=" or op == "!=" then return math.abs(v - val) >= 0.05 end
   return false
 end
 M.test = test

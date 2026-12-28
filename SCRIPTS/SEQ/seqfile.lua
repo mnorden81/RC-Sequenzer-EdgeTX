@@ -65,7 +65,10 @@ local SKIP = {swIdx = true}
 
 local function num(v)
   if math.type and math.type(v) == "integer" then return string.format("%d", v) end
-  if v == math.floor(v) and v > -1e9 and v < 1e9 then return string.format("%d", math.floor(v)) end
+  -- Ganzzahl? floor und ceil sind beide Integer, darum gilt das auf allen
+  -- EdgeTX-Versionen. "v == math.floor(v)" waere vor EdgeTX 3.0 bei 1.5 wahr
+  -- (Float gegen Integer wurde abgerundet verglichen, EdgeTX PR #7611).
+  if math.floor(v) == math.ceil(v) and v > -1e9 and v < 1e9 then return string.format("%d", math.floor(v)) end
   local s = string.format("%.3f", v)
   s = string.gsub(s, "0+$", "")
   s = string.gsub(s, "%.$", "")

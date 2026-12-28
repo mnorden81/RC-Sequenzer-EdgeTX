@@ -4,7 +4,7 @@ Sequenzer als Lua-Skript für EdgeTX, gedacht für RC-Schiffsmodelle und Funktio
 
 Ein Schalter startet einen Ablauf aus Schritten. Jeder Schritt schaltet Ausgänge an Multiswitch- und Soundmodulen, dimmt, bewegt Servos, löst Sounds aus, setzt Logikschalter, globale Variablen und Timer im Modell und wartet danach eine Zeit oder auf eine Bedingung (Schalter, Gas, Telemetrie). Die Befehle gehen als WM-Schaltbefehle (Protokoll von Wilhelm Meier) über CRSF und ELRS direkt an die Module.
 
-**Stand:** v0.5.0, Ablauf-Skript mit Logikschaltern, GV und Timern, Editor am Sender, Editor am PC, Widget „Sequenzer“ und Prüfstand. Werkzeug, Widget und Editor am Sender laufen auf dem TX16S.
+**Stand:** v0.5.1, Ablauf-Skript mit Logikschaltern, GV und Timern, Editor am Sender, Editor am PC, Widget „Sequenzer“ und Prüfstand. Werkzeug, Widget und Editor am Sender laufen auf dem TX16S.
 
 **[Editor am PC öffnen](https://mnorden81.github.io/RC-Sequenzer-EdgeTX/editor/)** (Chrome oder Edge, Sender per USB)
 

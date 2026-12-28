@@ -1,5 +1,10 @@
 # Changelog
 
+## v0.5.1 (2026-12-28)
+
+- Für EdgeTX 3.0 (PR #7611, `==` zwischen Kommazahl und Ganzzahl jetzt streng): Kommazahlen wie 1,5 s werden auf jeder Version richtig gespeichert (vorher konnte ein älteres EdgeTX daraus „1“ machen)
+- Bedingungen „gleich“ und „ungleich“ vergleichen mit Toleranz 0,05 (halbe Editor-Auflösung), damit Telemetrie wie 7,4 V und Prozentwerte auf alten und neuen Versionen gleich wirken
+
 ## v0.5.0 (2026-12-27)
 
 - Neue Aktionen für Modell-Elemente: Logikschalter (`{"ls", Nr, 0/1}`, Typ Sticky, über `setStickySwitch`), Globale Variable (`{"gv", Nr, Wert, "r"}`, auch als Rampe, in der gerade gültigen Flugphase) und Timer (`{"timer", Nr, "reset"/Sekunden}`)
