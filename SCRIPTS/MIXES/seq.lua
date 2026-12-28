@@ -30,15 +30,7 @@ local function makeEngine()
   file.resolve(cfg, {getSwitchIndex = getSwitchIndex, getSourceIndex = getSourceIndex})
   stamp = cfg.stamp
   shmBase = cfg.shm or 7
-  eng = core.new(cfg, {
-    getValue = getValue,
-    getSwitch = getSwitchValue,
-    ready = function() return crossfireTelemetryPush() == true end,
-    push = function(p) return crossfireTelemetryPush(0x32, p) end,
-    play = function(f) playFile(f) end,
-    tone = function(hz, ms) playTone(hz, ms, 0) end,
-    haptic = function() playHaptic(15, 0) end,
-  })
+  eng = core.new(cfg, file.radioIO())
 end
 
 local function init()

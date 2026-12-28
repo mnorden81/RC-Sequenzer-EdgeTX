@@ -2,9 +2,9 @@
 
 Sequenzer als Lua-Skript für EdgeTX, gedacht für RC-Schiffsmodelle und Funktionsmodellbau.
 
-Ein Schalter startet einen Ablauf aus Schritten. Jeder Schritt schaltet Ausgänge an Multiswitch- und Soundmodulen, dimmt, bewegt Servos, löst Sounds aus und wartet danach eine Zeit oder auf eine Bedingung (Schalter, Gas, Telemetrie). Die Befehle gehen als WM-Schaltbefehle (Protokoll von Wilhelm Meier) über CRSF und ELRS direkt an die Module.
+Ein Schalter startet einen Ablauf aus Schritten. Jeder Schritt schaltet Ausgänge an Multiswitch- und Soundmodulen, dimmt, bewegt Servos, löst Sounds aus, setzt Logikschalter, globale Variablen und Timer im Modell und wartet danach eine Zeit oder auf eine Bedingung (Schalter, Gas, Telemetrie). Die Befehle gehen als WM-Schaltbefehle (Protokoll von Wilhelm Meier) über CRSF und ELRS direkt an die Module.
 
-**Stand:** v0.4.0, Ablauf-Skript, Editor am Sender, Editor am PC, Widget „Sequenzer“ und Prüfstand. Werkzeug, Widget und Editor am Sender laufen auf dem TX16S.
+**Stand:** v0.5.0, Ablauf-Skript mit Logikschaltern, GV und Timern, Editor am Sender, Editor am PC, Widget „Sequenzer“ und Prüfstand. Werkzeug, Widget und Editor am Sender laufen auf dem TX16S.
 
 **[Editor am PC öffnen](https://mnorden81.github.io/RC-Sequenzer-EdgeTX/editor/)** (Chrome oder Edge, Sender per USB)
 
@@ -56,10 +56,30 @@ Das Werkzeug „Sequenzer“ ist ein Menü wie bei Jeti oder Ethos, für das ger
 - **Liste:** alle Abläufe mit Startschalter. „Test“ spielt einen Ablauf ab, „+ Neuer Ablauf“ legt einen an, „Speichern“ schreibt die Datei.
 - **Ablauf:** Name, Startschalter, was beim Ausschalten passiert (zu Ende laufen, stoppen, aus, rückwärts), Wiederholen, Schalter für Rückwärts, Pause und Abbruch, Liste der Schritte.
 - **Schritt:** weiter nach Zeit, nach Schalter oder nach dem Wert einer Quelle (z. B. Gas oder Telemetrie), mit Höchstwartezeit. Darunter die Aktionen des Schritts.
-- **Aktion:** Schalten, Dimmen, Sound, Kanal SQ1–6, Ansage, Vibration, anderen Ablauf starten oder stoppen.
+- **Aktion:** Schalten, Dimmen, Sound, Kanal SQ1–6, Logikschalter, Globale Variable, Timer, Ansage, Vibration, anderen Ablauf starten oder stoppen.
 - **Module und Ausgangsnamen:** Adressen und Ausgänge benennen (z. B. „8 Licht“, „Radar“). Gespeichert in `/SCRIPTS/SEQ/module.lua`, gilt für alle Modelle.
 
 Beim Speichern bleibt die vorige Datei als `.bak` erhalten. Nach dem Schließen des Werkzeugs lädt `seq` die neue Datei von selbst, das Widget zeigt die neuen Namen.
+
+## Modell-Elemente steuern (Logikschalter, GV, Timer)
+
+Ein Lua-Skript darf in EdgeTX drei Dinge im Modell setzen: **Sticky-Logikschalter**, **globale Variablen** und die eigenen Kanäle **SQ1–6**. Alles andere hängt man im Modell an diese drei. Mischer, Kurven oder Geber direkt umschreiben geht nicht, das wäre eine dauerhafte Änderung am Modell.
+
+| Was im Modell | So geht es |
+|---|---|
+| Sonderfunktion (Ton, Ansage, Kanal übersteuern, Timer, Logging, Flugphase) | Schalter der Sonderfunktion = Logikschalter, den der Ablauf setzt |
+| Mischerzeile ein/aus | Schalter der Mischerzeile = Logikschalter |
+| Gewicht, Offset oder Kurve eines Mischers | GV im Mischer eintragen, der Ablauf setzt die GV (auch als Rampe) |
+| Geber übernehmen (z. B. Kran, Radar, Wasserwerfer) | Neue Mischerzeile im Kanal: Quelle SQ1, Modus „Ersetzen“, Schalter = Logikschalter. Der Ablauf setzt den Logikschalter, fährt SQ1 und gibt den Knüppel am Ende wieder frei |
+| Fahrzeit, Ankerzeit | Aktion Timer |
+
+**Einrichten:** Im Modell unter „Logikschalter“ einen freien Schalter anlegen, Funktion **Sticky** (die beiden Bedingungen dürfen `---` bleiben). Nur Sticky-Logikschalter lassen sich vom Skript setzen. Beide Editoren zeigen bei jedem Logikschalter den Typ und warnen, wenn er nicht Sticky ist, die Seite „Einrichtung prüfen“ im Werkzeug ebenso. Die GV schreibt der Sequenzer in die Flugphase, deren Wert gerade gilt.
+
+**Zurücksetzen:** Beim Start merkt sich ein Ablauf den Wert seiner Logikschalter und GV. Bei Aus, Abbruch, Funkausfall mit `failsafeOff` und rückwärts am Anfang stellt er sie wieder so ein (Einstellung „LS/GV bei Aus zurücksetzen“, ab Werk an). Läuft ein Ablauf normal zu Ende, bleibt der Stand des letzten Schritts.
+
+Warten auf einen Logikschalter oder eine GV geht im Schritt mit „Weiter nach Schalter“ (L01…) bzw. „Wert einer Quelle“.
+
+Beispiel „Kran laden“ in [default.lua](SCRIPTS/SEQ/default.lua) (Start mit SD): L10 übernimmt den Kran-Kanal, SQ2 fährt aus und ein, GV1 regelt die Hydraulik, am Ende ist der Knüppel wieder frei. Im [Prüfstand](pruefstand/pruefstand.html) zu sehen unter „Im Modell“.
 
 ## Abläufe am PC bearbeiten
 
@@ -82,10 +102,13 @@ Beispiel mit drei Abläufen: [SCRIPTS/SEQ/default.lua](SCRIPTS/SEQ/default.lua).
 | `{"snd", Adr, Sound, Sekunden}` | Sound-Bit für die angegebene Zeit an (Soundmodul, Sound-Adresse) |
 | `{"prop", Adr, Ausgang, Prozent, "r"}` | Ausgang 0–100 % (0xA1/0x02), mit `"r"` als Rampe über die Schrittdauer |
 | `{"ch", SQ-Nr, -100..100, "r"}` | Kanal-Ausgang des Skripts, mit `"r"` als Rampe |
+| `{"ls", LS-Nr, 0/1}` | Logikschalter L01–L64 an/aus. Er muss im Modell vom Typ „Sticky“ sein |
+| `{"gv", GV-Nr, Wert, "r"}` | Globale Variable GV1–9 auf -1024..1024, mit `"r"` als Rampe |
+| `{"timer", Nr, "reset"}`, `{"timer", Nr, Sekunden}` | Timer 1–3 zurücksetzen oder auf eine Zeit stellen |
 | `{"say", Datei}`, `{"haptic"}` | Ansage bzw. Vibration am Sender |
 | `{"start", Nr}`, `{"stop", Nr}` | Anderen Ablauf starten oder ausschalten |
 
-Schritt: `t = Sekunden` oder `wait = Bedingung` (optional `tmax`). Ablauf: `start`, `onRelease` (`finish`, `stop`, `off`, `reverse`), `back`, `pause`, `abort`, `loop` (`-1` = endlos), `loopFrom`, `atEnd` (`hold`, `off`). Global: `dest`, `refresh`, `failsafe`.
+Schritt: `t = Sekunden` oder `wait = Bedingung` (optional `tmax`). Ablauf: `start`, `onRelease` (`finish`, `stop`, `off`, `reverse`), `back`, `pause`, `abort`, `loop` (`-1` = endlos), `loopFrom`, `atEnd` (`hold`, `off`), `restore = false` (Logikschalter und GV bei Aus nicht zurücksetzen). Global: `dest`, `refresh`, `failsafe`.
 
 ## Tests
 

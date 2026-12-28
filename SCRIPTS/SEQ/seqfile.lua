@@ -58,7 +58,7 @@ end
 -- Text erzeugen ---------------------------------------------------------
 local ORDER = {"name", "sw", "srcName", "src", "op", "val", "pct", "t", "wait", "tmax", "act",
                "start", "onRelease", "back", "pause", "abort", "abortMode", "loop", "loopFrom",
-               "atEnd", "restart", "adr", "out", "always", "never", "all", "any"}
+               "atEnd", "restart", "restore", "adr", "out", "always", "never", "all", "any"}
 local RANK = {}
 for i, k in ipairs(ORDER) do RANK[k] = i end
 local SKIP = {swIdx = true}
@@ -161,6 +161,64 @@ end
 function M.save(path, cfg, title, fs, stamp)
   cfg.stamp = stamp or ((cfg.stamp or 0) + 1)
   return M.writeText(path, M.serialize(cfg, title), fs)
+end
+
+-- Schnittstelle zum Sender fuer die Engine (Mixer-Skript und Werkzeug) --------
+-- GV: in die Flugphase schreiben, deren Wert gerade gilt. Ein gespeicherter
+-- Wert ueber 1024 heisst "wie Flugphase x" (wie getGVarFlightMode in EdgeTX).
+local function gvPhase(i)
+  local fm = (getFlightMode and getFlightMode()) or 0
+  for _ = 1, 9 do
+    if fm == 0 then return 0 end
+    local v = model.getGlobalVariable(i, fm)
+    if v == nil or v <= 1024 then return fm end
+    local r = v - 1025
+    if r >= fm then r = r + 1 end
+    fm = r
+  end
+  return 0
+end
+
+function M.radioIO(onPush)
+  return {
+    getValue = getValue,
+    getSwitch = getSwitchValue,
+    ready = function() return crossfireTelemetryPush() == true end,
+    push = function(p)
+      local ok = crossfireTelemetryPush(0x32, p)
+      if ok and onPush then onPush(p) end
+      return ok
+    end,
+    play = function(f) playFile(f) end,
+    tone = function(hz, ms) playTone(hz, ms, 0) end,
+    haptic = function() playHaptic(15, 0) end,
+    -- Logikschalter n (1-64): nur Typ "Sticky" laesst sich setzen
+    getLS = function(n) return getLogicalSwitchValue and getLogicalSwitchValue(n - 1) == true end,
+    setLS = function(n, on)
+      if not setStickySwitch then return true end
+      return setStickySwitch(n - 1, on) ~= true   -- true = Puffer voll
+    end,
+    getGV = function(n) local i = n - 1; return model.getGlobalVariable(i, gvPhase(i)) end,
+    setGV = function(n, v) local i = n - 1; model.setGlobalVariable(i, gvPhase(i), v) end,
+    setTimer = function(n, v)
+      if v == "reset" then model.resetTimer(n - 1)
+      elseif type(v) == "number" then model.setTimer(n - 1, {value = v}) end
+    end,
+  }
+end
+
+-- Logikschalter (1-64), die in Aktionen vorkommen; fuer die Einrichtungspruefung
+function M.usedLS(cfg)
+  local r, seen = {}, {}
+  for _, s in ipairs((cfg and cfg.seqs) or {}) do
+    for _, st in ipairs(s.steps or {}) do
+      for _, a in ipairs(st.act or {}) do
+        if a[1] == "ls" and a[2] and not seen[a[2]] then seen[a[2]] = true; r[#r + 1] = a[2] end
+      end
+    end
+  end
+  table.sort(r)
+  return r
 end
 
 -- Neue leere Ablaufdatei mit den ueblichen Grundeinstellungen

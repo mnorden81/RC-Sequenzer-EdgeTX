@@ -53,5 +53,21 @@ return {
         {name = "Ankerlicht an, Radar aus", t = 1, act = {{"sw", 8, 5, 1}, {"sw", 8, 2, 0}}},
       },
     },
+    {
+      -- Modell-Elemente: L10 muss im Modell ein Logikschalter vom Typ "Sticky" sein.
+      -- Mischer Kran-Kanal: Quelle SQ2, Modus "Ersetzen", Schalter L10 -> der
+      -- Ablauf uebernimmt den Kran und gibt ihn danach wieder frei. GV1 z. B. als
+      -- Gewicht einer Mischerzeile (Hydraulik-Drehzahl).
+      name = "Kran laden",
+      start = {src = "sd", op = ">", val = 0},     -- SD nach unten
+      onRelease = "off",                           -- SD zurueck: aus, L10/GV1 wie vorher
+      steps = {
+        {name = "Kran uebernehmen", t = 1, act = {{"ls", 10, 1}, {"ch", 2, 0}, {"timer", 2, "reset"}}},
+        {name = "Hydraulik hoch, ausfahren", t = 4, act = {{"gv", 1, 100, "r"}, {"ch", 2, 80, "r"}}},
+        {name = "Halten", t = 3},
+        {name = "Einfahren", t = 4, act = {{"ch", 2, 0, "r"}, {"gv", 1, 0, "r"}}},
+        {name = "Kran freigeben", t = 1, act = {{"ls", 10, 0}}},
+      },
+    },
   },
 }

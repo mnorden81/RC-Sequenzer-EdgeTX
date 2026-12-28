@@ -1,5 +1,15 @@
 # Changelog
 
+## v0.5.0 (2026-12-27)
+
+- Neue Aktionen für Modell-Elemente: Logikschalter (`{"ls", Nr, 0/1}`, Typ Sticky, über `setStickySwitch`), Globale Variable (`{"gv", Nr, Wert, "r"}`, auch als Rampe, in der gerade gültigen Flugphase) und Timer (`{"timer", Nr, "reset"/Sekunden}`)
+- Logikschalter und GV werden nur bei Änderung geschrieben; ist der Puffer für Sticky-Schalter voll, versucht es der Sequenzer im nächsten Durchlauf
+- Neue Ablauf-Einstellung „LS/GV bei Aus zurücksetzen“ (`restore`, ab Werk an): Bei Aus, Abbruch und rückwärts am Anfang bekommen Logikschalter und GV wieder den Wert vor dem Start
+- Editor am Sender und am PC: neue Aktionen, Logikschalter mit Typ aus dem Modell, Warnung wenn nicht Sticky, GV-Namen aus der Modelldatei (PC); „Einrichtung prüfen“ meldet die verwendeten Logikschalter
+- Gemeinsame Sender-Schnittstelle `seqfile.radioIO()` für Mixer-Skript und Werkzeug
+- Beispiel „Kran laden“ (SD): Geber übernehmen mit L10 und SQ2, GV1 als Hydraulik
+- Prüfstand zeigt Logikschalter L10/L11 und GV1–4; README-Abschnitt „Modell-Elemente steuern“
+
 ## v0.4.0 (2026-12-23)
 
 - Editor am PC: `docs/editor/index.html` auf GitHub Pages (Chrome/Edge, Sender per USB als Laufwerk). Liest Modellnamen aus `MODELS/`, Abläufe und Modulnamen aus `SCRIPTS/SEQ/`, Ansagen aus `SOUNDS/`; Zeitleiste aller Schritte, Abläufe in andere Modelle kopieren, Speichern mit `.bak` und Kontrolllesen
